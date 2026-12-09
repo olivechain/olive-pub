@@ -7,10 +7,23 @@ SLH-DSA, a hash-based signature that quantum computers are not known to break.
 This guide is for version 0.2.0, which joins the **Olive demo network**. Coins
 on the demo network are for testing only and have no value.
 
+**A full node in 2 GB.** The wallet downloads and checks every block and every
+signature itself; it trusts no server. To save disk space it keeps only the
+most recent 2 GB of blocks and deletes older ones after checking them. If you
+want to keep the whole chain, for example to serve old blocks to other nodes,
+untick **Limit block chain storage** on first start (section 3), or later under
+**Settings > Options**.
+
+**Command-line programs.** The Windows installer also installs `olived`,
+`olive-cli`, `olive-tx` and `olive-wallet` (in the `daemon` folder of the
+install directory); the Linux archive contains them as well. The macOS download
+is the app only; for the command-line programs on a Mac, use release v0.1.0.
+
 ## 1. What you need
 
 - Windows 10 or 11 (64-bit), macOS 13 or later on an Apple silicon Mac
-  (M1 or newer), or a 64-bit Linux.
+  (M1 or newer), or a 64-bit Linux with glibc 2.35 or newer (Ubuntu 22.04,
+  Debian 12 and later).
 - About 3 GB of free disk space. The wallet keeps only the most recent
   blocks (2 GB by default).
 - An internet connection. The wallet connects out to `demo.olivechain.org`
