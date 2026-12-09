@@ -69,7 +69,14 @@ $H_D$, and for hashed addresses they would close the on-spend gap of path
 B. The costs are proof size and verification time, and the risk of a new
 proof system; we consider it the most valuable extension.
 
-\paragraph{Smaller signatures.} Section~\ref{sec:short} showed that the
+\paragraph{Smaller signatures.} The nearest candidate is
+SHRINCS~\ncite{shrincs}, which the December 2026 Bitcoin
+design~\cite{delvingupgrade} adopts as its post-quantum foundation. Once
+its specification and security proofs are settled, Olive can give it a
+second key version: its stateless path would shrink signatures by about a
+quarter, and its stateful path by up to fourteen times, at the price of a
+wallet that keeps signing state (a wallet restored from its recovery phrase
+would fall back to stateless signatures). Section~\ref{sec:short} showed that the
 SP~800-230 draft sets fit rarely used keys. Sets that also fit wallets
 exist~\cite{kudinovnick} but rely on modifications that are not
 standardized; whether one of them, or a successor, is standardized decides

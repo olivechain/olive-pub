@@ -59,6 +59,31 @@ SPHINCS+C~\ncite{sphincsc} compresses SPHINCS$^+$ signatures for a small
 cost in signing time and none in assumptions. Section~\ref{sec:short} measures what the draft set would mean
 for Olive.
 
+\paragraph{A joint design for Bitcoin (December 2026).}
+Poinsot and nine co-authors have since proposed a concrete design, written
+in response to a claimed classical cryptanalytic advance against secp256k1
+and intended for BIP drafts~\cite{delvingupgrade}. A new output commits to a
+Merkle root of scripts, as in P2MR, with two leaf versions. Leaves of the
+first are signed with SHRINCS, alone or in a hybrid with P-521 and
+optionally secp256k1; leaves of the second with P-521, optionally with
+secp256k1. No path relies on secp256k1 alone, and a consensus
+``tripwire'' records the expectation that the P-521 leaves will be disabled
+once that curve is at risk, so wallets must always include a SHRINCS path.
+Lattice schemes such as ML-DSA are left out for now, citing the recent
+lattice result. The design shares Olive's main choices: a script tree with
+no key-path spend, no reliance on secp256k1 in new outputs, and signatures
+whose security rests on SHA-256 alone. It differs in three ways. It keeps
+an elliptic-curve option for small signatures and public key derivation,
+which Olive does without; it uses SHRINCS, whose stateless path gives
+signatures of at most 5,777 bytes and whose stateful path goes down to 548,
+against 7,856 for the standardized SLH-DSA-SHA2-128s that Olive uses
+today; and as a soft fork it must fit Bitcoin's existing SegWit rules,
+which is why it builds on P2MR rather than Taproot, whereas Olive is a
+separate chain. Olive's measurements
+(Section~\ref{sec:eval}) therefore describe the stateless, hash-only end
+of the same design space, and its key versions (Section~\ref{sec:opcodes})
+leave room to add SHRINCS once it is specified and reviewed.
+
 \subsection{Post-quantum ledgers}
 
 The Quantum Resistant Ledger has run on stateful XMSS since
