@@ -9,8 +9,8 @@ commitment reduce to properties of SHA-256. Nothing is minted at genesis:
 every Bitcoin balance in a snapshot is reserved and can be claimed
 one-for-one.
 
-Designed and developed by **Yongge Wang**, Department of Cybersecurity,
-UNC Charlotte (yonwang@charlotte.edu), 2026.
+Designed and developed by **Yongge Wang**, Professor of Cybersecurity
+(yongge.wang@gmail.com, https://en.wikipedia.org/wiki/Yongge_Wang), 2026.
 
 > **Prototype.** Olive is a research prototype. The binaries published here
 > run only the Olive demo network and a local test mode; coins on them have
