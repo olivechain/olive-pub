@@ -1,18 +1,19 @@
 # Olive: SHA-256 manifest, 2026-12-09
-# private development repository main: ad9471e1eabfbe5354119e240942a4271fd6ac28
+# private development repository main: 8dcde439f544c08cf781c181da455a40da7be6ae
 # release archives (v0.1.0):
 1f6e5ed6793460040f1e3af2860f06136ea3fd84326852adedad4c96cce1a94e  olive-0.1.0-arm64-apple-darwin.tar.gz
 bb366228821a1308ca3a1197b0a50099e44d33f45124abcc2175352e8ab195b4  olive-0.1.0-win64.zip
 fff1a9d8248963e36ddfd0107df576569cbba1ab5ba6a6fe76e122f5ba70e981  olive-0.1.0-x86_64-linux-gnu.tar.gz
 # repository files:
 2d96816a532d407b6e5f632f8187fa56cda964fc34ad7e0c8065cd3f06b8d3cc  ./LICENSE.md
-f70d42d8e76ba4c6a7a0b3d7f7df890ce00e547d1a1260eb2a3650f6c70e73df  ./README.md
+313da2fed04efa16e6fa08ffe66baba03ddc8245b22517f7e15dea262345701c  ./README.md
 2f015b89646836e4934f08b04b4d310fe529f2b3e81f9c924ab3c4b0d97955a0  ./bench/build_slhdsa_param_bench.sh
 4cc50647d558846398164615c885ee15b2ff2e57f4e9f28719c4cf323f120790  ./bench/slhdsa_param_bench.c
 8e43efc8f4be6620ca258211d09ded959c12f9e33d7bbd42546623f81226fbde  ./demo/README.md
 43aef72b02617d8c4db99ddfa1a069d039e02a2435403ecbae9dd6b761aad4e2  ./design-notes/block-size.md
 3dea2b9070bdcd39dc2af7cfc37cf6f20f1e27431a7773b4fc82f5adc1aedb71  ./design-notes/block-stuffing.md
 ec0545f55494f47d863a927a382025a73b65d6f8a3534e2a4c1484754541638d  ./design-notes/fee-market.md
+8eb3a7f7459760e37c0a3e6a49dcbf90054514479762f8b24180f48fa5a07fd3  ./design-notes/network-simulation.md
 dbaf955dfddc33fb5286eb22df960525fc9585cd35a321f2f3779d848f2fc93c  ./design-notes/notaries.md
 62b6404caf923df9b79fd41a8637a00d6f383662686de137265a0c9023230248  ./design-notes/simulations.md
 910314d6e5e04f36e103f2ad522c12885c87f372b8ef30c57ea31dbef18e52ea  ./design-notes/worst-case-validation.md

@@ -89,7 +89,7 @@ the 3,856-byte parameter set of NIST's draft SP 800-230 (section 5).
 |---|---|
 | [paper/](paper/) | The paper (PDF and LaTeX source) |
 | [spec/](spec/) | The protocol specification: transactions, consensus, emission, claims, notary checkpoints, parameters |
-| [design-notes/](design-notes/) | Notes behind design decisions: block size, block stuffing, fee market, notaries, simulations, worst-case validation |
+| [design-notes/](design-notes/) | Notes behind design decisions: block size, block stuffing, fee market, notaries, simulations, the eight-node network simulation, worst-case validation |
 | [review/](review/) | The record of the three internal code reviews and their findings |
 | [bench/](bench/) | The signature cost benchmark used in the paper |
 | [paper-scripts/](paper-scripts/) | The script and data behind the paper's tables and figures |
