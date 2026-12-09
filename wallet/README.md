@@ -114,7 +114,7 @@ The wallet is ready. The **Overview** page shows your balance.
 1. Open the **Receive** tab.
 2. Optionally type a label (for example who is paying you), then click
    **Create new receiving address**.
-3. The wallet shows the address (it starts with `tolv1`) and a QR code. The
+3. The wallet shows the address (it starts with `tol1z`) and a QR code. The
    payer can scan the QR code, or you can copy the address with
    **Copy Address** and send it to them. A new
    address for each payment is best for privacy; all of them belong to your
