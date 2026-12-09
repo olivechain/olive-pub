@@ -14,5 +14,11 @@ ots verify timestamps/MANIFEST.sha256.ots
 sha256sum -c timestamps/MANIFEST.sha256      # from the repository root
 ```
 
+Status: stamped on 2026-12-09 (manifest SHA-256
+`ccb46b6d359a691de61c3e6939d3352161c08357c46c8e275adc8f2fdba5ac35`) and submitted to four
+OpenTimestamps calendars. The proof is complete once a Bitcoin block includes it
+(`ots upgrade` replaces the pending attestations with the block's); until then,
+`ots verify` reports it as pending.
+
 The paper's posting date on the IACR Cryptology ePrint Archive is a second,
 independent record.
