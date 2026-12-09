@@ -1,0 +1,276 @@
+\section{Choosing the signature scheme}\label{sec:sig}
+
+\subsection{What a UTXO currency needs from a signature}
+
+A signature scheme for a currency in Bitcoin's model has to satisfy
+requirements that differ from those of protocols such as TLS.
+
+\begin{itemize}
+\item \textbf{Long-lived keys without revocation.} An output may sit for
+decades. If the scheme is broken, every output is at risk at once, and there
+is no authority that could revoke keys or reissue them.
+\item \textbf{Verification by every node, forever.} Each signature is
+verified by all nodes when the block arrives and by every node that later
+syncs the chain. Signing happens once, on one device. Verification cost and
+signature size are paid thousands of times more often than signing cost.
+\item \textbf{No signer state.} Wallets are restored from seed backups and
+run on several devices. A scheme whose security fails when a one-time key is
+used twice cannot be made safe under those habits.
+\item \textbf{Deterministic keys from a seed}, and small public keys, since
+a key appears in every spending script.
+\item \textbf{Signing on constrained devices.} Hardware wallets sign with
+slow, memory-poor chips.
+\end{itemize}
+
+\subsection{Candidates}
+
+Table~\ref{tab:weights} and Figure~\ref{fig:weights} put the candidates on a
+common scale: the weight of a one-input, two-output payment when the scheme
+is used in a single-key leaf of Olive's script tree (the layout of
+Section~\ref{sec:size}). Three observations decide the choice.
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}L r r r r r r@{}}
+\toprule
+ & Public key & Signature & Witness & Weight & \multicolumn{2}{c}{Payments per block} \\
+Scheme & (bytes) & (bytes) & (bytes) & (WU) & 4M & 16M \\
+\midrule
+SLH-DSA-SHA2-128f & 32 & 17,088 & 17,132 & 17,680 & 226 & 904 \\
+\textbf{SLH-DSA-SHA2-128s (Olive)} & 32 & 7,856 & 7,900 & 8,448 & 473 & 1,893 \\
+Kudinov--Nick, $2^{40}$ signatures & 32 & 4,036 & 4,080 & 4,628 & 864 & 3,457 \\
+SLH-DSA-SHA2-128-24 (draft) & 32 & 3,856 & 3,900 & 4,448 & 899 & 3,597 \\
+ML-DSA-44 & 1,312 & 2,420 & 3,748 & 4,296 & 931 & 3,724 \\
+XMSS-SHA2\_10\_256 (stateful)\nrf & 68 & 2,500 & 2,580 & 3,128 & 1,278 & 5,115 \\
+Falcon-512 (padded)\nrf & 897 & 666 & 1,579 & 2,127 & 1,880 & 7,522 \\
+\midrule
+Schnorr, Bitcoin Taproot key path & 32 & 64 & 68 & 616 & 6,493 & 25,974 \\
+\bottomrule
+\end{tabularx}
+\caption{Weight of a one-input, two-output payment by signature scheme, and
+the number of such payments in a block of 4 and of 16 million weight units.
+The non-witness part is 137 bytes (548 WU) in every row. Sizes from
+FIPS~204~\cite{fips204}, FIPS~205~\cite{fips205}, the SP~800-230
+draft~\cite{sp800230}, Kudinov and Nick~\cite{kudinovnick} (a set with the
+non-standard WOTS+C and PORS+FP modifications), RFC~8391~\cite{rfc8391} and
+the Falcon specification~\cite{falcon}.}
+\label{tab:weights}
+\end{table}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics{figures/fig_payment_weight.pdf}
+\caption{Weight of a one-input, two-output payment by signature scheme
+(Table~\ref{tab:weights}). The witness holds the signature, a single-key
+leaf script with the versioned public key, and a two-byte control block.
+The limited-signature hash-based sets reach the size of ML-DSA-44 without a
+lattice assumption.}
+\label{fig:weights}
+\end{figure}
+
+\paragraph{1. Lattice signatures are smaller, but not by an order of
+magnitude.} ML-DSA-44 halves the weight of a payment relative to
+SLH-DSA-SHA2-128s; Falcon-512 quarters it. Even so, an ML-DSA-44 payment
+weighs seven times a Schnorr payment: most of the cost of leaving elliptic
+curves is paid by every scheme, and the remaining factor of two is bought
+with the structural assumption discussed in Section~\ref{sec:ai}. Falcon in addition needs floating-point
+Gaussian sampling in every wallet, and its standard is not final.
+
+\paragraph{2. Stateful hash-based signatures are small but unsafe in
+wallets.} XMSS and LMS signatures are about 2.5~kB, but a one-time key used
+twice breaks the scheme, and SP~800-208 accordingly restricts how their
+private keys may be stored and copied~\ncite{sp800208}. Seed backups and
+multi-device wallets violate exactly those restrictions.
+
+\paragraph{3. The remaining cost of stateless hash-based signatures is
+mostly a parameter choice.} FIPS~205 sizes its parameter sets for $2^{64}$
+signatures per key, a requirement of NIST's original call that no wallet key
+comes near. Sets sized for fewer signatures are as small as ML-DSA
+signatures plus keys (rows 3 and 4 of Table~\ref{tab:weights}).
+
+Olive therefore starts with SLH-DSA-SHA2-128s and provides a soft-fork path
+to a smaller hash-based set (Section~\ref{sec:short}). It does not offer
+lattice signatures at launch. A hybrid that required both a hash-based and a
+lattice signature would protect against a flaw in the SLH-DSA construction
+that is not a flaw in SHA-256, at 3.7~kB per input; it would not protect
+against a failure of SHA-256 itself, on which the proof of work, the Merkle
+trees and the lattice scheme's own message hashing depend as well.
+
+\subsection{Why SLH-DSA-SHA2-128s}
+
+\begin{itemize}
+\item \emph{SHA2, not SHAKE.} SHA-256 is already Olive's proof-of-work and
+commitment hash, so the SHA2 sets add no second primitive, and SHA-256 has
+hardware support on current x86 and ARM processors.
+\item \emph{``s'', not ``f''.} The fast-signing set signs 20 times faster
+but its signatures are 2.2 times larger and take 2.9 times more hash calls
+to verify (Table~\ref{tab:slhcost}). A blockchain wants the opposite trade.
+\item \emph{Category 1.} With 16-byte hashes, generic classical attacks cost
+about $2^{128}$ hash computations and Grover-type attacks about $2^{64}$
+sequential quantum evaluations of SHA-256, each a large fault-tolerant
+circuit~\ncite{amy}; this is NIST's category~1, the level of AES-128. The
+next levels cost 16,224 and 29,792 bytes per signature. Kudinov and Nick
+reach the same conclusion for Bitcoin~\cite{kudinovnick}.
+\end{itemize}
+
+\subsection{Measured cost}\label{sec:slhcost}
+
+Table~\ref{tab:slhcost} gives the cost of the three operations with the
+implementation Olive ships (the slhdsa-c library~\cite{slhdsac} with
+SHA-256 compression routed to the processor's SHA extensions). We report
+the exact number of SHA-256 compression-function calls, which is independent
+of the machine, next to wall-clock times.
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}L r r r r r r@{}}
+\toprule
+ & \multicolumn{2}{c}{Key generation} & \multicolumn{2}{c}{Signing} & \multicolumn{2}{c}{Verification} \\
+Parameter set & compr. & time & compr. & time & compr. & time \\
+\midrule
+SLH-DSA-SHA2-128s & 292,352 & 22.2 ms & $2.218\times10^{6}$ & 173 ms & 2,221 & 0.178 ms \\
+SLH-DSA-SHA2-128f & 4,568 & 0.36 ms & 106,524 & 8.65 ms & 6,360 & 0.453 ms \\
+SLH-DSA-SHA2-128-24 & $1.221\times10^{9}$ & 105.8 s & $1.523\times10^{9}$ & 133.0 s & 290 & 0.028 ms \\
+\bottomrule
+\end{tabularx}
+\caption{SHA-256 compression calls and median times per operation, one core
+of an Intel Xeon (2.1~GHz, SHA extensions), gcc~13.3 \code{-O2}; 76 to 95~ns
+per compression. Repetitions: key generation 5, signing 9, verification
+2,000 for the FIPS~205 sets; 1, 2 and 2,000 for the draft set. Compression
+counts are means (verification varies by a few percent with the message).
+The draft set is the FIPS~205 algorithm instantiated with the SP~800-230
+parameters ($n{=}16$, $h{=}22$, $d{=}1$, $a{=}24$, $k{=}6$,
+$\lg w{=}2$); no test vectors exist for the draft, so this is a cost
+measurement, not a conformance test.}
+\label{tab:slhcost}
+\end{table}
+
+One verification costs about as much as fifteen Schnorr verifications on the
+same hardware\footnote{Measured earlier on a different machine (one
+Apple-silicon core, portable SHA-256): 0.24~ms for SLH-DSA-SHA2-128s against
+0.016~ms for a libsecp256k1 Schnorr verification.}, but per byte of
+signature it is about eight times cheaper. Since blocks are limited by
+weight, the per-byte figure is the one that bounds validation time
+(Section~\ref{sec:budget}).
+
+\subsection{What shorter hash-based signatures would change}\label{sec:short}
+
+\paragraph{Timeline.} Fluhrer and Dang proposed SLH-DSA parameter sets for
+fewer signatures in January 2024~\ncite{fluhrerdang}. NIST asked for
+feedback on standardizing such sets in March 2025, presented its plan in
+September 2025, and published the initial public draft of SP~800-230 on
+April 13, 2026, with comments open until June 12~\cite{sp800230}. The draft
+adds three sizes, each with SHA2 and SHAKE, all limited to $2^{24}$
+signatures per key: 3,856 bytes at category~1 (against 7,856), 7,752 at
+category~3 and 14,944 at category~5. It changes only parameters: one tree
+layer ($d = 1$) of height 21 or 22, larger FORS trees, and a smaller
+Winternitz parameter. To our knowledge the final version has not been
+published. The draft states that these sets are meant for uses that sign
+rarely and verify often, such as firmware and certificate signing, that
+they are not approved for general use, and that they must not be used where
+the signature limit cannot be guaranteed. For Bitcoin, Kudinov and Nick
+give sets for $2^{20}$ to $2^{40}$ signatures between 3.1 and
+4.0~kB~\cite{kudinovnick}, which we compare with the draft below.
+
+\paragraph{Effect on Olive.} Table~\ref{tab:today-vs-24} compares Olive as
+specified with Olive using the draft's category-1 set, with the measured
+costs of Table~\ref{tab:slhcost}.
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}L r r r@{}}
+\toprule
+ & SLH-DSA-SHA2-128s & SLH-DSA-SHA2-128-24 & Change \\
+\midrule
+Signature (bytes) & 7,856 & 3,856 & $-51\%$ \\
+Payment weight (WU) / virtual size (vB) & 8,448 / 2,112 & 4,448 / 1,112 & $-47\%$ \\
+Payments per block at 4M / 16M weight & 473 / 1,893 & 899 / 3,597 & $\times 1.9$ \\
+Payments per second at 16M & 3.2 & 6.0 & $\times 1.9$ \\
+Fee of a payment at 3~sat/vB (sat) & 6,336 & 3,336 & $-47\%$ \\
+\midrule
+Verification (SHA-256 compressions) & 2,221 & 290 & $\div 7.7$ \\
+Verification time (ms) & 0.178 & 0.028 & $\div 6.4$ \\
+Signature checks of a full 16M block (s, one core) & 0.34 & 0.10 & $\div 3.4$ \\
+\midrule
+Signing (compressions) & $2.2\times10^{6}$ & $1.5\times10^{9}$ & $\times 690$ \\
+Signing time (s) & 0.17 & 133 & $\times 770$ \\
+Key generation time (s) & 0.022 & 106 & $\times 4{,}800$ \\
+Signatures per key & $2^{64}$ & $2^{24}$ & \\
+\bottomrule
+\end{tabularx}
+\caption{Olive with its current parameter set and with the category-1 set of
+the SP~800-230 draft. Sizes and counts are exact; times are the medians of
+Table~\ref{tab:slhcost}.}
+\label{tab:today-vs-24}
+\end{table}
+
+For everything nodes do, the draft set is a clear gain. A payment weighs 47\%
+less, so capacity and fees per payment improve by a factor of 1.9; a
+verification takes 290 compressions instead of 2,221; and although a full
+block then holds twice as many signatures, checking all of them takes 0.10~s
+instead of 0.34~s. The chain grows no faster in bytes: a full 16M block is
+about 15~MB either way.
+
+For signers it is the reverse. With one tree layer, key generation must
+compute all $2^{22}$ WOTS$^+$ public keys, $2^{22}\times 291 = 1.22\times
+10^{9}$ compressions, and signing must rebuild the same tree to obtain the
+authentication path and then six FORS trees of $2^{24}$ leaves. We measured
+106~s and 133~s on a server core. A signer that keeps the tree can skip the
+first part, but the FORS trees depend on the message: the difference between
+the signing and key-generation counts, $3.02\times 10^{8}$ compressions,
+about 26~s on the same core, is a floor for every signature. A wallet that
+derives twenty addresses ahead would spend half an hour on key generation
+alone, and hardware-wallet chips are much slower than a server core.
+
+The conclusion is narrower than ``wait for shorter signatures''. The
+SP~800-230 sets fit keys that are created once and sign rarely on capable
+machines: notary keys (a checkpoint of five signatures would shrink from
+39~kB to 19~kB, and four years of checkpoints are about 5,800 signatures,
+far below $2^{24}$), signet block signing, and cold storage of custodians.
+They do not fit an ordinary wallet.
+
+\paragraph{Sets designed for Bitcoin.} The sets of Kudinov and
+Nick~\cite{kudinovnick} make the opposite trade (Table~\ref{tab:kn}).
+They keep several tree layers, so signing stays within a factor of about
+three of SLH-DSA-SHA2-128s, and most of them reach their size with a large
+Winternitz parameter ($w = 256$), which raises verification to 8,500 to
+10,600 compressions, four to five times today's. One set, for $2^{20}$
+signatures, is both small and cheap to verify, at the price of the
+smallest signature limit. All of them rely on WOTS+C and FORS+C or PORS+FP,
+which are not standardized and make signing a randomized search. By the
+criterion of Kudinov and Nick, verification per byte should stay below
+about 2.6 compressions, the cost per byte of a Schnorr verification; every
+set in Table~\ref{tab:kn} meets it, as do SLH-DSA-SHA2-128s (0.28) and the
+draft set (0.08).
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}L r r r r r@{}}
+\toprule
+ & Signatures & Signature & Signing & Verification & Compressions \\
+Parameter set & per key & (bytes) & (compr.) & (compr.) & per byte \\
+\midrule
+SLH-DSA-SHA2-128s (measured) & $2^{64}$ & 7,856 & $2.2\times10^{6}$ & 2,221 & 0.28 \\
+SLH-DSA-SHA2-128-24, SP~800-230 draft (measured) & $2^{24}$ & 3,856 & $1.5\times10^{9}$ & 290 & 0.08 \\
+Kudinov--Nick, WOTS+C, PORS+FP, $w = 256$ & $2^{40}$ & 4,036 & $6.4\times10^{6}$ & 10,559 & 2.62 \\
+Kudinov--Nick, WOTS+C, PORS+FP, $w = 256$ & $2^{30}$ & 3,440 & $5.3\times10^{6}$ & 8,472 & 2.46 \\
+Kudinov--Nick, WOTS+C, PORS+FP, $w = 16$ & $2^{20}$ & 3,128 & $6.9\times10^{6}$ & 752 & 0.24 \\
+\bottomrule
+\end{tabularx}
+\caption{Hash-based sets with fewer signatures per key. Compressions are
+SHA-256 compression-function calls: measured for the first two rows
+(Table~\ref{tab:slhcost}), and computed by Kudinov and Nick for the
+others (their Tables 1 and 2; signing includes the expected encoding
+search). For comparison, they compute 2,280,000 signing and 2,387
+verification compressions for SPHINCS$^+$-128s.}
+\label{tab:kn}
+\end{table}
+
+A set for wallets therefore exists in the literature, but not in a
+standard: about 3 to 4~kB, signing within a few times today's cost, and,
+for $2^{20}$ signatures, verification cheaper than today's. Olive's consensus rules are prepared for either: a key
+carries a version byte, unknown versions are reserved for upgrades and are
+not charged to the validation budget, so a soft fork can assign a version
+to a new set and give it a charge that fits its size
+(Section~\ref{sec:opcodes}). Addresses do not change, because an output
+commits only to the hash of its scripts.

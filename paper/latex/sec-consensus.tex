@@ -1,0 +1,213 @@
+\section{Blocks, proof of work and checkpoints}\label{sec:consensus}
+
+\subsection{Block parameters}
+
+The target block interval is 600 seconds; the witness scale factor (4),
+coinbase maturity (100 blocks), median-time-past window (11 blocks) and
+future-time limit (2 hours) are Bitcoin's. Olive enforces two rules of the
+Consensus Cleanup proposal~\ncite{bip54} from height~1: a transaction whose
+witness-stripped size is exactly 64 bytes is invalid, which removes the
+Merkle-tree ambiguity that matters for merged-mining proofs and light
+clients, and the coinbase lock time must equal the height minus one with a
+non-final sequence, which makes coinbase transactions unique.
+
+\subsection{Adaptive block weight limit}\label{sec:weight}
+
+Signatures of 7,856 bytes need more block space than Bitcoin's four million
+weight units if the chain is to carry more than a few hundred payments per
+block; a fixed large limit, on the other hand, leaves blocks empty and fees
+at zero while demand is low. Olive lets the limit follow demand between a
+floor and a ceiling, and bounds how fast it can grow. Let $w(j)$ be the
+weight of block $j$, with $w(j) = 0$ for $j < 1$, and let $M(h)$ be the
+lower median of $w(h-4032),\ldots,w(h-1)$. Then
+\begin{align*}
+L_0(h) &= \min\bigl(16{,}000{,}000,\ \max(4{,}000{,}000,\ 2\,M(h))\bigr),\\
+E(h) &= \begin{cases} L(h-4032) & h - 4032 \ge 1\\ 4{,}000{,}000 & \text{otherwise,}\end{cases}\\
+L(h) &= \max\bigl(4{,}000{,}000,\ \min(L_0(h),\ \lfloor E(h)\cdot 1{,}054{,}766 / 1{,}000{,}000\rfloor)\bigr).
+\end{align*}
+A block of weight above $L(h)$ is invalid. The limit starts at the floor
+and can double only after more than half of the blocks of four weeks have
+been at least half full. The factor $1.054766 \approx 2^{1/13}$ per window
+of 4,032 blocks caps growth at a doubling per year.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics{figures/fig_weight_limit.pdf}
+\caption{Block weight limit over time, computed block by block from the
+rule of Section~\ref{sec:weight}. A majority of miners that fills every
+block with its own transactions reaches the 16M ceiling in 28 days under
+the median rule alone and in 742 days with the growth cap. Demand that
+doubles every year (blocks of 1M weight at launch) is not slowed by the
+cap: the limit stays at about twice the demand.}
+\label{fig:weightlimit}
+\end{figure}
+
+The cap exists because the median rule alone is cheap to game. A miner
+pays the fees of its own transactions to itself, and the minimum relay fee
+is policy, not consensus, so a majority of the hashrate can fill its blocks
+at no cost and take the limit to the ceiling in a month
+(Figure~\ref{fig:weightlimit}). We compared five remedies by simulation: a
+longer median window, a minimum fee for weight above the median, a penalty
+on the block reward as in Monero, the growth cap, and combinations. Fee and
+penalty rules either fix a price in a currency whose value is unknown or
+make ordinary demand pay for growth; the longer window slows honest growth
+as much as dishonest growth. The cap alone leaves demand that at most
+doubles yearly untouched and guarantees that no majority can pass 8M in
+less than a year or reach 16M in less than two, which is time for the
+network to notice and respond. The ceiling bounds node cost: at 16M in
+every block a node stores about 800~GB a year and verifies about 2,000
+signatures a block.
+
+Related rules: a transaction's stripped size times four may not exceed the
+floor, so every valid transaction fits a block at the floor; each block
+index entry stores the block's weight and limit; and the default block
+template is 8M, capped by the current limit (policy).
+
+\subsection{Proof of work and merged mining}\label{sec:auxpow}
+
+A block header is valid if either its own SHA-256d hash meets the target in
+its \code{nBits} field, as in Bitcoin, or it carries a valid \emph{AuxPoW}
+proof: the header of a block of another SHA-256d chain whose hash meets the
+Olive target and whose coinbase commits to the Olive block hash. Both kinds
+are valid from height~1 and count the same work. The format is
+Namecoin's~\ncite{namecoin}, so existing pool software applies.
+
+\paragraph{Header.} In an AuxPoW block, bit 8 of \code{nVersion}
+(\code{0x100}) is set and bits 16--31 hold Olive's chain ID, proposed
+\code{0x4f4c}. The block hash is the hash of the 80-byte header as usual.
+After the header come:
+
+\begin{center}\small
+\begin{tabularx}{0.94\textwidth}{@{}l L@{}}
+\toprule
+Field & Meaning \\
+\midrule
+parent coinbase transaction & the parent block's coinbase, without witness \\
+parent block hash & unused; kept for compatibility \\
+coinbase branch, index & Merkle path of the coinbase in the parent block; the index must be 0 \\
+chain branch, index & Merkle path of the Olive block hash in the merged-mining tree \\
+parent block header & 80 bytes \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{Validity.}
+\begin{enumerate}
+\item The parent header's SHA-256d hash is at or below the Olive target.
+\item The coinbase branch links the parent coinbase to the parent header's
+Merkle root at index 0.
+\item The parent coinbase's input script contains the marker
+\code{fa be 6d 6d} exactly once, followed by the chain Merkle root, the
+tree size (a power of two, 4 bytes) and a nonce (4 bytes); the chain branch
+length matches the tree size.
+\item The chain branch links the Olive block hash to that root, at the
+slot derived from the nonce, the chain ID and the tree size.
+\item The parent's chain ID differs from Olive's, so an Olive block cannot
+be its own parent.
+\item The parent coinbase is at most 100,000 bytes, which bounds the memory
+that header synchronization spends per header. (Namecoin has no such
+limit.)
+\end{enumerate}
+The parent chain is not required to be Bitcoin: any SHA-256d block whose
+hash meets Olive's target is accepted. Both Merkle branches are limited to
+30 levels. A merge-mined header is a few hundred bytes to a few kilobytes
+instead of 80 bytes; the prototype adapts Bitcoin Core's header
+synchronization and stores each proof in the block index so that headers
+can be served after block data is pruned. Pools use two RPCs,
+\code{createauxblock} and \code{submitauxblock}, and the prototype includes
+a proxy that adds the commitment to a Bitcoin pool's block templates.
+
+\subsection{Difficulty adjustment}\label{sec:asert}
+
+Olive uses aserti3-2d, the absolutely scheduled exponential rule of Bitcoin
+Cash~\ncite{asert}:
+\[
+\mathit{target}(\text{next}) = \mathit{target}_{\text{anchor}} \cdot
+2^{\,\bigl(t_{\text{parent}} - t_{\text{anchor parent}} - T\,(h_{\text{parent}} -
+h_{\text{anchor}} + 1)\bigr)/\tau},
+\]
+in the fixed-point arithmetic of its specification, with $T = 600$~s, a
+half-life $\tau = 43{,}200$~s and the genesis block as anchor. A merge-mined
+chain sees hashrate change in steps, when a pool joins or leaves, and the
+classical 2,016-block retarget would leave it stalled or racing for weeks.
+ASERT responds to every block and keeps the height tied to the clock. The
+half-life trades responsiveness against manipulation: a miner may date a
+block up to two hours ahead, which with $\tau = 12$~h lowers the next
+difficulty by at most a factor $2^{2/12}$ (about 11\%), against a factor of
+4 with a one-hour half-life; and after a 100-fold step in hashrate the
+chain settles about $\log_2(100)\,\tau \approx 80$ hours ahead of schedule,
+against two weeks with Bitcoin Cash's two-day half-life. Simulations
+(Section~\ref{sec:sim}) support the choice and yield a rule for launch:
+ASERT changes a block's difficulty only through its parent's timestamp, so
+a first block that is too hard stays hard until someone finds it. The
+anchor target should therefore err on the easy side, and a slow start of
+the block reward (Section~\ref{sec:subsidy}) makes easy early blocks
+worthless.
+
+\subsection{Notary checkpoints}\label{sec:notary}
+
+A chain merge-mined by a small part of Bitcoin's hashrate can be rewritten
+by any large Bitcoin pool at little cost. Olive limits the damage during
+its first years with checkpoints signed by a fixed set of notaries, and
+removes the mechanism at a fixed height.
+
+\paragraph{Format.} There are $n = 7$ notary keys (SLH-DSA-SHA2-128s) and a
+threshold $t = 5$, fixed in the chain parameters. Every $K = 36$ blocks,
+once block $h$ (a multiple of $K$) has six confirmations, each notary signs,
+under the context string \code{OLV/notary/1},
+\[
+\mathit{cp\_hash} = \THash{OLV/checkpoint}\bigl(\mathit{genesis\_hash} \cat
+\mathrm{ser}_{32}(h) \cat \mathit{block\_hash}(h) \cat
+\mathit{prev\_cp\_hash}\bigr),
+\]
+where \emph{prev\_cp\_hash} is the hash of the previous checkpoint (zero
+for the first), so checkpoints form one sequence. A checkpoint is
+$(h,\ \mathit{block\_hash},\ \mathit{prev\_cp\_hash},\ \text{signer bitmap},\
+t\ \text{signatures})$, about 39~kB. It travels in a peer-to-peer message
+and, as a matter of policy, once in an \code{OP_RETURN} output of a
+coinbase, so that a node syncing from scratch finds it in the chain.
+Inclusion in blocks is deliberately not a consensus rule: if it were,
+notaries could halt the chain by not signing.
+
+\paragraph{Enforcement.} A node that knows a valid checkpoint $(h, B)$
+rejects every block at height $h$ other than $B$, with its descendants, and
+leaves a conflicting chain as soon as it has one that contains $B$. It
+accepts a checkpoint only if it extends the latest one it knows. Between
+checkpoints the most-work rule applies, so a reorganization reaches back at
+most to the latest checkpoint, about 42 blocks.
+
+\paragraph{Equivocation and sunset.} Two valid checkpoints for the same
+height or with the same predecessor prove that at least $2t - n = 3$
+notaries signed both. A node that sees such a pair stops enforcing
+checkpoints for good, falls back to most-work fork choice, warns its
+operator and relays both, so the misbehaviour becomes a permanent public
+record. Enforcement also ends at height 210,240 (four years), or earlier at
+a height named in a \emph{sunset message} signed by $t$ notaries. Notaries
+can shorten their role and nothing but new software that users choose to
+run can extend it. After the sunset Olive follows Bitcoin Core's practice:
+a minimum-chain-work value and an assumed-valid block hash in each release.
+A sunset triggered by hashrate was considered and rejected, because a miner
+could raise its hashrate briefly to trigger it and then attack.
+
+\paragraph{Who holds the keys.} The decided launch configuration is not
+decentralized, and the design says so openly: the project holds all seven
+keys in separate places at launch and moves to a mixed set (three project
+keys, four independent parties, threshold five) as soon as independent
+parties are willing, so that neither side can certify alone. Notaries
+publish the latest checkpoint hash in a Bitcoin transaction once a day,
+which timestamps what they certified and makes equivocation provable from
+Bitcoin data alone.
+
+\subsection{Fork choice and fast start}
+
+Nodes follow the valid chain with the most cumulative work that is
+consistent with every valid checkpoint they know. Nothing in the protocol
+counts nodes.
+
+A new node may start from a UTXO snapshot and validate history in the
+background, as in Bitcoin Core~\ncite{assumeutxo}. Olive's rules read state
+that the UTXO set does not hold, so the snapshot carries it: the weights
+and limits of the last 4,032 blocks, the reward pool, the claims totals,
+the canary height and the latest notary checkpoint. The chain parameters
+commit to a tagged hash of this state next to the UTXO-set hash, and
+background validation recomputes and compares both.

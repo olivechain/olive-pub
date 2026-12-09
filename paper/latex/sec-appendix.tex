@@ -1,0 +1,95 @@
+\section{Parameters}\label{app:params}
+
+Table~\ref{tab:params} collects the consensus parameters. \emph{Decided}
+values are fixed in the design; \emph{proposed} values are this draft's
+recommendation; \emph{deploy} values are set in the genesis release.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l L l@{}}
+\toprule
+Area & Parameter and value & Status \\
+\midrule
+Signatures & SLH-DSA-SHA2-128s; key version \code{0x00}; contexts \code{OLV/tx/1}, \code{OLV/notary/1} & decided \\
+Outputs & witness version 2 with a 32-byte root; \code{OP_RETURN} & proposed \\
+Script & leaf version \code{0xc0}; opcodes \code{0xf0}, \code{0xf1}, \code{0xf2}; element limit 7,857; budget $50 + {}$witness size, 7,856 per signature & proposed \\
+Blocks & interval 600 s; weight floor 4,000,000, ceiling 16,000,000; window 4,032; factor 2; growth cap 1,054,766 ppm per window & decided \\
+ & default block template 8,000,000 (policy) & decided \\
+Proof of work & SHA-256d, own or AuxPoW from height 1; chain ID \code{0x4f4c} & decided / proposed \\
+Difficulty & aserti3-2d; $T = 600$ s; $\tau = 43{,}200$ s; anchor at genesis; limit $2^{224}-1$ & proposed \\
+Supply & cap 21,000,000 OLV; $D = 303{,}311$; slow start $R = 4{,}320$ & decided / proposed \\
+Fees & \code{FEE_POOL_PERCENT} = 50 & decided \\
+Team & \code{TEAM_PERCENT} (e.g.\ 50); \code{TEAM_CAP} 1,050,000 OLV; vesting 210,240 blocks; no share of block rewards & deploy \\
+Claims & $H_D = 52{,}560$ (direct claims) & decided \\
+ & $H_R = 210{,}240$ (registered claims); \code{MIN_CLAIM} 10,000 sat; at most 2,000 direct claims per block; \code{CANARY_REWARD} 100 OLV & proposed \\
+ & registration cut-off and snapshot heights on Bitcoin & deploy \\
+Notaries & $n = 7$, $t = 5$; interval 36 blocks; sunset at height 210,240 & decided \\
+Network & message start \code{c4 4f 6c e1}; P2P port 8533; bech32 prefixes \code{ol}, \code{tol} & deploy \\
+\bottomrule
+\end{tabularx}
+\caption{Consensus and network parameters.}
+\label{tab:params}
+\end{table}
+
+\section{Domain separation}\label{app:tags}
+
+Every hash and signature in Olive is domain-separated
+(Table~\ref{tab:tags}). Tagged hashes are BIP-340's; ``on Bitcoin'' marks
+data that Olive tools write to the Bitcoin chain.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l L@{}}
+\toprule
+Tag or prefix & Use \\
+\midrule
+\code{TapLeaf}, \code{TapBranch} & script-tree leaves and branches (as BIP-341) \\
+\code{OliveSighash} & transaction signature message \\
+\code{OLV/tx/1} (SLH-DSA context) & transaction signatures \\
+\code{OLV/notary/1} (SLH-DSA context) & notary checkpoints and sunset messages \\
+\code{OLV/checkpoint}, \code{OLV/sunset} & checkpoint and sunset hashes \\
+\code{OLV/claim/leaf}, \code{OLV/claim/node} & claims tree \\
+\code{OLV/claim/txid}, \code{OLV/claimed} & transaction IDs of virtual claim coins and of claimed markers \\
+\code{OLV/reg/leaf}, \code{OLV/reg/node} & registration batch tree \\
+\code{OLV/canary} & canary message \\
+\code{Olive/keyid} & key identifiers in the wallet key tree \\
+\code{Olive/snapshotstate}, \code{Olive/snapshotnotary} & snapshot state commitments \\
+\code{"Olive SLH-DSA seed v1"}, \code{"Olive SLH-DSA keygen"} & HMAC keys of the wallet key tree \\
+\midrule
+\code{OP_RETURN "OLV" 0x01} & registration batch anchor (on Bitcoin) \\
+\code{OP_RETURN "OLV" 0x02} & claims commitment in the genesis coinbase \\
+\code{OP_RETURN "OLV" 0x03} & notary checkpoint in a coinbase \\
+\code{OP_RETURN "OLV" 0x04} & daily checkpoint anchor (on Bitcoin) \\
+\code{OP_RETURN "OLV" 0x05} & canary output \\
+\bottomrule
+\end{tabularx}
+\caption{Tags, context strings and output prefixes.}
+\label{tab:tags}
+\end{table}
+
+\section{Test vectors for the wallet key tree}\label{app:vectors}
+
+The vectors are checked by the C++ implementation and by an independent
+Python implementation. Public keys are 33-byte versioned keys in
+hexadecimal.
+
+\begingroup\footnotesize
+\begin{verbatim}
+seed  000102030405060708090a0b0c0d0e0f
+
+master key ID (as printed, byte-reversed)
+  474a5635a865d2929e50c44a85ff163f4ff092c9c4bdda28080a9562d8c07500
+master extended key (one string, shown on two lines)
+  olvprv2kxniwvCzTZrhdh4QXvYvdKN8m7SGVrJtN1ioXuY7GWL2HoU6L
+  JWaJcjFshiC7U6bqeiRzeXXV1PPCShy7LsCxqgf2XfBHZHjozxKmxxLi
+extended key m/360h (one string, shown on two lines)
+  olvprv9yVtUJmBH62S5mThaWtbG9c2sfNG6P2FVuKd7vi1u7cZNPVnd7
+  xpRWckjWF3pt9xF7FiDwDsFhH3w48zD9QWY19EeeVDQTP3BQ4oG9GmZ
+SLH-DSA public key of m/360h/1h/0h/0h/0h
+  00065622c9ee740a6ed9693b6b8c7284dd7ad38f49c256de0968f5105be5c4eac3
+
+seed  0101010101010101010101010101010101010101010101010101010101010101
+SLH-DSA public key of the master
+  00b0503ee8ff262d9961273521cd918a988515fbde8ddc746b197669540460debe
+\end{verbatim}
+\endgroup

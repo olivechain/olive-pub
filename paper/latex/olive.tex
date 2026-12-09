@@ -1,0 +1,131 @@
+% Olive: design, specification and prototype.
+% Build: latexmk -pdf olive.tex   (or pdflatex three times)
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage{xurl}
+\usepackage[colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
+
+% ---- Draft marks -------------------------------------------------------
+% A dagger after a citation marks a source that was cited from its abstract,
+% from a secondary account or from general knowledge of the literature, and
+% was not read in full while this draft was prepared. Check each marked
+% source before publication, then switch the marks off with \draftmarksfalse.
+\newif\ifdraftmarks
+\draftmarksfalse
+\newcommand{\nrf}{\ifdraftmarks\textsuperscript{\textdagger}\fi}
+\newcommand{\ncite}[1]{\cite{#1}\nrf}
+
+% ---- Notation ----------------------------------------------------------
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\cat}{\mathbin{\|}}
+\newcommand{\THash}[1]{\mathrm{TH}_{\text{\texttt{#1}}}}
+\newcommand{\OLV}{\,\text{OLV}}
+\newcommand{\WU}{\,\text{WU}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+\setlist{itemsep=2pt,topsep=4pt}
+\captionsetup{font=small,labelfont=bf}
+\renewcommand{\arraystretch}{1.12}
+\newtheorem{claim}{Claim}
+% Floats: allow large tables and figures near their text.
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+
+\title{\textbf{Olive: A Hash-Based Successor Chain for Bitcoin Holders}\\[6pt]
+\large Design, specification and prototype of a post-quantum Bitcoin fork with\\
+merged mining and claimable Bitcoin balances}
+\author{Yongge Wang\\
+Department of Cybersecurity, UNC Charlotte\\
+\texttt{yonwang@charlotte.edu}}
+\date{December 8, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Bitcoin's signatures rest on the discrete logarithm problem on secp256k1, which
+Shor's algorithm solves; resource estimates published in 2026 put the attack at
+fewer than half a million physical qubits and minutes of run time. The
+post-quantum signature most systems are adopting, ML-DSA, rests on structured
+lattices, and in 2026 AI systems contributed cryptanalytic results on lattice
+schemes, among them an asymptotic quantum algorithm for module lattices. None
+of these results breaks ML-DSA, but they bear on the question a store of value
+has to answer: on which assumption should coins rest for decades, with no way
+to revoke a key after a break?
+
+We present \emph{Olive}, the design and a working prototype of a
+Bitcoin-derived chain in which every coin is protected by hash-based
+signatures only (SLH-DSA-SHA2-128s, FIPS~205), so that signatures, proof of
+work and all commitments reduce to properties of SHA-256. Olive mints nothing
+at genesis. Every Bitcoin balance in a snapshot is reserved and can be claimed
+one-for-one, either through a pre-registration that stays safe if elliptic
+curves are broken later, or through a time-limited direct claim that a
+publicly verifiable \emph{quantum canary} ends early; balances nobody claims
+fund block rewards. The chain is merge-mined with Bitcoin under an ASERT
+difficulty rule, with notary checkpoints that expire at a fixed height; block
+rewards follow a smooth four-year half-life drawn from a capped pool; the block
+weight limit adapts to demand under a growth cap; and a per-input validation
+budget bounds the cost of validating a full block to about a third of a second
+of signature checking on one core.
+
+We specify every format and rule, report three internal review rounds, and
+measure the cost of the design. A payment weighs 8,448 weight units, about 14 times a
+Bitcoin Taproot payment, which gives 1,893 payments per block at the
+16-million ceiling. With the 3,856-byte parameter set of NIST's draft
+SP~800-230 a payment would weigh 47\% less and verify with 7.7 times fewer hash
+calls, but key generation and signing each take more than $10^{9}$ hash calls
+(106~s and 133~s on a server core), so that set suits rarely used keys rather
+than wallets. Olive's key versioning lets such sets be added by soft fork.
+The prototype is available at
+\url{https://github.com/olivechain/olive-pub}.
+\end{abstract}
+
+\ifdraftmarks
+{\small\noindent\textbf{Draft note.} A dagger\nrf{} after a citation marks a
+source that was cited from its abstract, from a secondary account or from
+general knowledge of the literature, and was not read in full while this
+draft was prepared; these should be checked before publication. The marks are
+switched off with \code{\draftmarksfalse} in the preamble. Olive is a
+prototype: no network has been launched, and several parameters are proposals
+that are marked as such in the text.\par}
+\fi
+
+\tableofcontents
+\newpage
+
+\input{sec-intro}
+\input{sec-background}
+\input{sec-related}
+\input{sec-overview}
+\input{sec-signatures}
+\input{sec-transactions}
+\input{sec-consensus}
+\input{sec-emission}
+\input{sec-claims}
+\input{sec-security}
+\input{sec-evaluation}
+\input{sec-discussion}
+
+\input{refs}
+
+\appendix
+\input{sec-appendix}
+
+\end{document}

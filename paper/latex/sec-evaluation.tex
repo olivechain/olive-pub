@@ -1,0 +1,113 @@
+\section{Implementation and evaluation}\label{sec:eval}
+
+\subsection{Prototype}
+
+The prototype is a fork of Bitcoin Core~v32.1~\ncite{bitcoincore} in 54
+commits. Outside tests, the vendored signature library and the graphical
+interface it changes 122 source files (7,669 lines added, 491 removed);
+tests account for 8,771 added lines in 124 files, and tools and
+specifications for 5,738 lines. SLH-DSA comes from the slhdsa-c
+library~\cite{slhdsac} (3,612 lines of C), with one change: its SHA-256
+compression function is routed to Bitcoin Core's accelerated
+implementation, checked against the library's known-answer tests. Only the
+SHA2-128s parameter set is exposed to the node.
+
+The node implements everything in Sections~\ref{sec:tx}
+to~\ref{sec:claims}: script-tree outputs and Olive script, the wallet with
+its key tree, descriptors and PSBT fields, merged mining with pool RPCs and
+a proxy for Bitcoin pools, ASERT, the adaptive weight limit, the reward
+pool with fee smoothing, releases and team vesting, both claim paths with
+the canary, notary checkpoints with their tools, and snapshots. Tools
+outside the node build the claims set from a Bitcoin UTXO snapshot and
+registration batches, and run registrars.
+
+\paragraph{Tests.} Olive adds 12 unit-test files, 14 functional test
+scripts and 14 fuzz targets to Bitcoin Core's suites. On the build machine
+389 unit-test suites run (388 pass, one is skipped) and 314 functional
+scripts run (289 pass, 22 are skipped, and 3 that need IPv6 fail in the
+build environment). Independent Python implementations of the key tree and
+of ASERT cross-check the C++ code, and the official BIP-322 test vectors
+pass. No test network has been run with more than a handful of local
+nodes; a scripted multi-node simulation is the next step.
+
+\subsection{Capacity and node cost}
+
+Section~\ref{sec:sig} gave the cost of signatures. For the chain as a
+whole:
+
+\begin{itemize}
+\item \emph{Throughput.} A block holds 473 one-input payments at the 4M
+floor and 1,893 at the 16M ceiling, 0.8 and 3.2 payments per second. A
+Bitcoin block holds about 6,500 Taproot payments, so Olive at its ceiling
+carries 29\% of Bitcoin's count, and 55\% with a 3,856-byte signature set.
+\item \emph{Validation.} Checking the signatures of a full 16M block takes
+0.34~s on one core (Table~\ref{tab:slhcost}) and is parallel across
+inputs. Direct claims add at most 0.06~s per block during the first year.
+\item \emph{Storage and bandwidth.} A full 16M block is about 15~MB: 2.2~GB
+a day, 800~GB a year, about 25~kB/s on average. At the 8M default template
+it is half that. The UTXO set does not grow with signature size, since an
+output is 43 bytes; pruned nodes keep only recent blocks.
+\item \emph{Claims.} With on the order of $10^{8}$ Bitcoin outputs grouped
+into fewer scripts, a claim proof is about 26 hashes (832 bytes) and a
+claim transaction about a kilobyte plus its signature.
+\end{itemize}
+
+Blocks of 16M are a ceiling to be reached only under sustained demand
+(Section~\ref{sec:weight}); studies of block propagation advise against
+making such sizes the norm at ten-minute intervals~\ncite{croman}.
+
+\subsection{Simulations}\label{sec:sim}
+
+\paragraph{Difficulty.} We simulated block arrival as a Poisson process at
+a modelled hashrate, with targets from the exact integer aserti3-2d
+computation and timestamps that obey the consensus rules, for half-lives
+of one hour, twelve hours and two days (Table~\ref{tab:asert}).
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}L r r r@{}}
+\toprule
+Scenario (averages of 10 runs of 30 days) & $\tau$ = 1 h & $\tau$ = 12 h & $\tau$ = 2 d \\
+\midrule
+Steady hashrate: standard deviation of block intervals (s) & 637 & 602 & 600 \\
+Hashrate $\times 100$ on day 5: blocks ahead of schedule on day 30 & 40 & 474 & 1,910 \\
+Hashrate $\times 100$: hours until 10-minute blocks again & 22 & 48 & 144 \\
+Hashrate $\div 100$ on day 5: hours until 10-minute blocks again & 39 & 131 & 452 \\
+Hashrate $\div 100$: longest block interval (hours) & 15.5 & 19.8 & 34.9 \\
+Hashrate alternating $1\times$ and $10\times$ daily: most blocks in a day (144 expected) & 170 & 273 & 373 \\
+One block dated 2 hours ahead: next difficulty lower by (\%) & 49 & 7 & 2 \\
+Anchor target 1,000 times too easy: blocks in the first hour & 60 & 425 & 1,139 \\
+\bottomrule
+\end{tabularx}
+\caption{ASERT half-lives compared by simulation.}
+\label{tab:asert}
+\end{table}
+
+All three keep the long-run schedule. One hour reacts fastest, but a single
+block dated two hours ahead halves the next difficulty, a standing
+invitation to manipulate timestamps. Two days drifts by two weeks of blocks
+after a 100-fold step and takes six to nineteen days to settle. Twelve
+hours limits the timestamp discount to 7\% and settles a 100-fold step in
+two days upward and five and a half days downward; its weak case is a
+large pool that switches on and off daily. A second run varied the
+hashrate at launch relative to what the anchor target assumes: with ten
+times the expected hashrate the first day has about 350 blocks instead of
+144, which the slow start makes nearly worthless, whereas with a hundredth
+of it the first block takes about 15 hours. Hence the rule of
+Section~\ref{sec:asert} to set the anchor on the easy side.
+
+\paragraph{Weight limit and emission.} Figures~\ref{fig:weightlimit}
+and~\ref{fig:emission} come from block-by-block evaluations of the
+consensus formulas. Under the median rule alone, miners with 55\% to 100\%
+of the blocks take the limit to 16M in 51 to 28 days, and miners with less
+than half cannot move it; with the growth cap the same majority needs 742
+days or more.
+
+\subsection{Reproducibility}
+
+The simulation scripts, the signature benchmark (source, build script and
+per-repetition results) and the scripts that compute the tables and
+figures of this paper are available with the prototype at
+\url{https://github.com/olivechain/olive-pub}. The
+compression counts in Table~\ref{tab:slhcost} are deterministic and can be
+reproduced on any x86-64 machine with SHA extensions.

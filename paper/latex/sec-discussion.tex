@@ -1,0 +1,106 @@
+\section{Limitations, open questions and future work}\label{sec:discussion}
+
+\subsection{Limitations}
+
+\paragraph{It has not run.} Every number in this paper comes from unit
+measurements, simulations or analysis. Fee markets, pool behaviour, the
+propagation of 8 to 16~MB blocks and the operational load of registration
+are untested. The parameters marked \emph{proposed} are starting points.
+
+\paragraph{Hashrate and the first year.} Olive depends on Bitcoin pools
+choosing to merge-mine it. During the first year the subsidy is about
+2.3\OLV{} per block, and its value is unknown. If few pools take part,
+security in that year rests on the notaries more than the design intends.
+
+\paragraph{Notaries at launch.} One party holds all notary keys at launch.
+The mechanism is bounded in power and in time and leaves evidence of
+misuse, but until independent parties hold keys it is a single point of
+trust for the ordering of recent blocks.
+
+\paragraph{Direct claims.} For one year Olive accepts elliptic-curve
+signatures for unregistered balances. A quantum adversary who appears in
+that year and stays quiet can take entries with exposed keys before their
+owners do; the canary does not prevent this. The design choice trades this
+risk against excluding holders who did not register, and reasonable people
+may weigh it differently. After $H_D$, an unregistered holder who has not
+claimed has lost the claim on Olive (the bitcoin themselves are
+unaffected).
+
+\paragraph{Capacity.} At its ceiling Olive carries about three payments
+per second with today's signatures. Second-layer protocols that rely on
+elliptic-curve adaptor signatures do not carry over, though hash
+time-locked contracts do.
+
+\paragraph{One assumption is still one assumption.} If SHA-256 fails, so
+does Olive; so do Bitcoin's proof of work and transaction identifiers.
+Category~1 leaves a smaller margin than categories 3 and 5, a choice made
+for size.
+
+\paragraph{Wallet experience.} No public key derivation, 22~ms per derived
+key, 0.17~s per signature on a fast core and far more on hardware wallets,
+and backups that must include the Olive master.
+
+\paragraph{Privacy and custody.} Registration and claims link Bitcoin
+addresses to Olive addresses in public. Balances held by custodians at the
+snapshot can be claimed only by the custodians.
+
+\subsection{What Olive is and is not}
+
+Olive does not take anything from Bitcoin holders: claiming does not move
+or lock bitcoin, and a holder who ignores Olive loses nothing on Bitcoin.
+It is also not a substitute for migrating Bitcoin. Its purpose is to exist
+as a tested destination, with the same balances and a single conservative
+assumption, in case Bitcoin's own migration is late or incomplete, and to
+serve as a worked example of what a hash-only Bitcoin-like chain costs. A
+snapshot fork of this kind raises questions this paper does not settle,
+among them how exchanges and tax authorities treat claimed coins, and
+whether a team allocation taken from unclaimed balances, capped at 5\% and
+vested over four years, is the right way to fund development.
+
+\subsection{Future work}\label{sec:future}
+
+\paragraph{Seed-based claims.} Most Bitcoin wallets derive keys from a
+seed through hash functions. A holder can prove knowledge of that seed, or
+of the public key behind a hashed address, with a post-quantum
+zero-knowledge proof, without relying on elliptic curves: signature lifting
+in the sense of Sattath and Wyborski~\ncite{sattath}, and the recovery
+path sketched in BIP-361~\ncite{bip361}. Such claims could stay open after
+$H_D$, and for hashed addresses they would close the on-spend gap of path
+B. The costs are proof size and verification time, and the risk of a new
+proof system; we consider it the most valuable extension.
+
+\paragraph{Smaller signatures.} Section~\ref{sec:short} showed that the
+SP~800-230 draft sets fit rarely used keys. Sets that also fit wallets
+exist~\cite{kudinovnick} but rely on modifications that are not
+standardized; whether one of them, or a successor, is standardized decides
+when Olive can assign it a key version. Proof
+aggregation, as Ethereum plans for validator
+signatures~\ncite{ethpqai}, could replace the signatures of a block by one
+proof; it would change the trust model of validation and is a research
+topic.
+
+\paragraph{Decentralizing the bootstrap.} Recruiting independent notaries,
+letting merge-mining pools hold notary keys, and anchoring checkpoints in
+Bitcoin are specified but not exercised.
+
+\paragraph{Assurance.} An external audit, long-running multi-node tests
+with adversarial miners, formal models of the script changes and of the
+claims protocol, and an independent implementation of the genesis builder.
+
+\section{Conclusion}
+
+A Bitcoin-like chain can be built today whose every security property
+rests on SHA-256: signatures, proof of work and commitments. The price is
+size. A payment weighs fourteen times a Bitcoin Taproot payment, and
+blocks, limits and fee rules have to be designed around that. The price
+can be halved by parameter sets for fewer signatures per key, but our
+measurements show that the first such sets headed for standardization move
+the cost to the signer, by three orders of magnitude, and so fit
+infrastructure keys better than wallets; sets designed for Bitcoin keep
+signing cheap but are not yet standardized. Around the signature choice,
+Olive shows one way to bring existing Bitcoin balances to such a chain
+without a premine and without trusting the party that builds the genesis
+block, and what it takes to bootstrap its security next to Bitcoin. We
+hope the specification, the measurements and the list of defects found
+along the way are useful to anyone working on Bitcoin's own migration,
+whatever becomes of Olive itself.

@@ -1,0 +1,2 @@
+model name	: Intel(R) Xeon(R) Processor @ 2.10GHz
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0

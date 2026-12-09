@@ -1,0 +1,209 @@
+\section{Security analysis}\label{sec:security}
+
+The analysis is informal: it states what each property reduces to and
+where the reduction stops. Formal models of the script interpreter and of
+the claim protocol are future work.
+
+\subsection{Spending authorization}
+
+\begin{claim}
+An adversary that makes a node accept a spend of a script-tree output whose
+leaves are all single-key or $k$-of-$n$ scripts, without the cooperation of
+the required key holders, has (i) forged an SLH-DSA-SHA2-128s signature
+under context \code{OLV/tx/1}, or (ii) found a collision or second preimage
+of a tagged SHA-256 hash.
+\end{claim}
+
+\noindent\emph{Argument.} The witness program is the root of the script
+tree. A spend must present a leaf script and a path that hash to the root;
+presenting a script outside the committed tree requires a second preimage
+or collision in \code{TapLeaf} or \code{TapBranch} (the leaf version and
+the distinct tags prevent a leaf from being read as a branch). Inside a
+committed script, each signature opcode with a non-empty signature either
+verifies or fails the script, and a signature can satisfy only one check,
+because large elements cannot be copied. The signed message commits to the
+transaction, to all spent outputs, to the leaf and, through the genesis
+hash and the context string, to the network and the purpose; changing any
+of them requires a collision in the signature message or a forgery. \qed
+
+\paragraph{Exposure.} An output reveals only a hash. A spend reveals one
+leaf, its path and an SLH-DSA public key and signature, none of which
+helps a quantum adversary; unrevealed leaves stay behind hashes. In the
+terms of Section~\ref{sec:background}, Olive outputs have neither at-rest
+nor on-spend exposure.
+
+\paragraph{Security level and Grover.} The level is NIST category~1.
+Generic quantum attacks on the 128-bit hashes inside SLH-DSA are
+Grover-type searches of about $2^{64}$ sequential evaluations, each a
+fault-tolerant SHA-256 circuit~\ncite{amy}. Kudinov and Nick put the whole
+search at about $2^{78}$ Toffoli depth, against about $2^{37}$ for Shor's
+algorithm on secp256k1~\cite{kudinovnick}: far beyond the machines that
+threaten elliptic curves. The script-tree root
+and the claims commitments are 256-bit hashes.
+
+\paragraph{Upgrade hooks.} Unknown leaf versions, the unassigned
+\code{OP_SUCCESSx} code points and unknown key versions make a spend
+succeed. This is the standard soft-fork mechanism, and it is safe only as
+long as nobody creates such outputs before the versions are defined; they
+are non-standard, and wallets never produce them.
+
+\subsection{Claims}\label{sec:sec-claims}
+
+\paragraph{Path A.} After the genesis block, a registered entry can pay
+only its registered Olive script, on either path. An adversary who later
+learns the Bitcoin private key gains nothing on Olive. The exposure is
+\emph{before} the cut-off: whoever can sign for a Bitcoin script first can
+register it, and the first registration wins. This is assumption A1. A
+holder can check after the data deadline that the claims set binds the
+intended Olive address, and, if elliptic curves are still unbroken, fall
+back to moving the coins and claiming directly.
+
+\paragraph{Path B.} A direct claim is as secure as a Bitcoin transaction
+is today, which is the point and the limit. Three cases differ.
+\begin{itemize}
+\item \emph{Keys already exposed on Bitcoin} (pay-to-public-key, reused
+addresses, Taproot): a quantum adversary active before $H_D$ can claim
+these entries at rest. This is the 6 to 7 million BTC of
+Section~\ref{sec:background}. Registration is the defence.
+\item \emph{Hashed keys}: the claim itself reveals the key. An adversary
+fast enough to break a key between the broadcast of a claim and its
+confirmation could substitute a claim to its own address, the analogue of
+the on-spend attack; Babbush et al.\ put that capability minutes away from
+the first fast machines~\cite{babbush}.
+\item \emph{After the canary or $H_D$}: no elliptic-curve signature is
+accepted, and nothing remains to attack.
+\end{itemize}
+The design accepts the risk of the first two cases for one year, in
+exchange for letting unregistered holders in. The alternative of no direct
+claims was rejected as unfair to holders who learn of Olive late; a longer
+window was rejected because it extends elliptic-curve exposure.
+
+\paragraph{The canary.} Soundness: a valid canary output implies a
+signature under a key whose discrete logarithm nobody was given, hence a
+discrete-logarithm break or a Schnorr forgery; either justifies ending
+elliptic-curve claims. Completeness is weaker, as
+Section~\ref{sec:canary} said: the canary fires only if someone able to
+break the curve chooses to. Its value is that a public demonstration on
+any system, or an honest laboratory, ends path B within one block, and
+that the rule needs no committee. The canary cannot be fired by miners,
+notaries or the project.
+
+\paragraph{Integrity of the genesis block.} The claims root is the one
+input of the system that is computed off chain. It is reproducible from
+Bitcoin's chain and the anchored batches, and assumption A4 makes Bitcoin's
+side stable. A dishonest genesis builder cannot hide a deviation from
+anyone who reruns the program; the residual risk is that few do.
+
+\subsection{Consensus}
+
+\paragraph{Reorganizations.} Olive's hashrate is whatever part of
+Bitcoin's mining industry chooses to include its commitment, and the cost
+of merge-mining an attack chain is near zero for a pool that already
+mines Bitcoin. Until the sunset, notary checkpoints limit reorganizations
+to about 42 blocks if at least five of seven notaries are honest and
+online; services should treat a payment as final when a checkpoint covers
+it. The checkpoints add a trust assumption (A3) and the paper does not
+claim otherwise: with all keys in one party's hands at launch, that party
+can decide between competing recent chains, though it cannot create
+blocks, move coins or censor transactions, cannot extend its role beyond
+the sunset, and leaves evidence if it signs two chains. After the sunset
+Olive is as secure as its share of SHA-256 hashrate.
+
+\paragraph{Quantum miners.} Grover's algorithm gives a quadratic advantage
+in proof-of-work search, which difficulty adjustment absorbs; Sattath's
+analysis of the strategic effects of quantum mining applies to Olive as to
+Bitcoin~\ncite{sattathmining}.
+
+\paragraph{Difficulty.} ASERT is absolute, so timestamp manipulation
+cannot add blocks over time; a block dated two hours ahead lowers the next
+difficulty by at most about 11\% (Section~\ref{sec:asert}), and the
+median-time-past and future-time rules are Bitcoin's.
+
+\subsection{Denial of service}\label{sec:worst}
+
+The budget rules of Section~\ref{sec:budget} bound script validation at
+about 18~ms per megabyte of witness, the cost of signature checking, down
+from 7.4~s per megabyte before the first review
+(Table~\ref{tab:worst}). Outside scripts, three resources needed limits
+that Bitcoin's did not cover: merged-mining proofs enlarge headers, so the
+parent coinbase is capped at 100,000 bytes; blocks of up to 16~MB enlarge
+peer-to-peer messages, so unrequested inbound messages above 4~MB share a
+small number of slots; and canary-shaped outputs would each have cost an
+unmetered signature check, so a block may contain one.
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}L r r@{}}
+\toprule
+Script pattern (cost per MB of witness) & Before the reviews & Now \\
+\midrule
+Copy a 7,857-byte element and hash the copy, repeatedly & 7,400 ms & fails at the first copy \\
+\code{OP_IFDUP} on a large all-zero element, repeatedly & 3~$\mu$s per script byte & fails at once \\
+Copy 520-byte elements and hash them (Bitcoin's own worst case) & 480--640 ms & 2 ms \\
+Copy empty elements and hash them & 71 ms & 6 ms \\
+\code{OP_ROLL} at depth 997 & 230 ms & 1 ms \\
+Hash each large witness element once & 2 ms & 2 ms \\
+SLH-DSA signature checks & 18 ms & 18 ms \\
+\bottomrule
+\end{tabularx}
+\caption{Worst-case validation cost of script patterns, measured with the
+prototype on one x86-64 core with SHA extensions. A block at the 16M
+ceiling holds about 15~MB of witness: about two minutes in the worst case
+before the reviews, about 0.3~s now.}
+\label{tab:worst}
+\end{table}
+
+\subsection{Wallets and signing devices}\label{sec:sec-wallet}
+
+Wallet keys derive from a seed by HMAC-SHA512 only, so the wallet has no
+elliptic-curve secret whose exposure matters. The costs of having no
+public derivation are operational: a watch-only wallet must import each
+public key from the signer, a restored wallet must not skip more than 20
+unused addresses, and a backup of a BIP-32 seed alone does not recover
+Olive funds unless the wallet was created from that seed. Signing devices
+should use hedged signing and should verify each signature before
+releasing it, because a fault during hypertree signing can leak a
+one-time key~\ncite{castelnovi,genet}. Signing takes 0.17~s on a server
+core and will take much longer on wallet chips, which is the main open
+engineering item for hardware support.
+
+\subsection{Review record}\label{sec:review}
+
+The prototype went through three internal review rounds in December 2026,
+the second and third by reviewers that had not written the code under
+review, followed by fuzzing of the affected parsers.
+Table~\ref{tab:review} lists the findings of high or critical severity;
+twenty-two further findings of medium or lower severity were fixed or
+documented. One consensus change was made
+after the last round and was reviewed by the author but not by an outside
+reviewer: the
+exemption of unknown key versions from the validation budget
+(Section~\ref{sec:opcodes}), which removes a charge on a code path that
+does no work. An external audit would be required before any launch.
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l l L@{}}
+\toprule
+ID & Severity & Finding and fix \\
+\midrule
+C-1 & critical & Copying 7,857-byte elements let a script re-hash them for two or three witness bytes each (7.4~s per MB). Fixed by the no-copy rule; hashing later charged to the budget. \\
+C-2 & critical & A direct claim's Bitcoin signature did not commit to the fee, so any relay or miner could take the entry as a fee. Fixed: the fee is part of the signed message. \\
+H-1 & high & SLH-DSA keys were derived from BIP-32 elliptic-curve keys whose extended public key is stored in the clear; one broken elliptic-curve key yielded every SLH-DSA key. Fixed: hash-only key tree. \\
+H-2 & high & UTXO snapshots lacked Olive's block-index state; a node started from one would have left consensus. Fixed: the snapshot carries and commits to that state. \\
+R-1 & high & \code{OP_IFDUP} on a false large element scanned it without pushing anything (12~s per 4M block). Fixed: fails on any large element. \\
+S-1 & high & The per-block weight limit was stored but not reloaded, so a snapshot node would have rejected valid blocks after a restart. Fixed. \\
+S-2 & high & A canary output inside a coinbase was valid but crashed nodes running the coin statistics index. Fixed: not allowed in the coinbase. \\
+\bottomrule
+\end{tabularx}
+\caption{Critical and high-severity findings of the three review rounds.}
+\label{tab:review}
+\end{table}
+
+Two of these are instructive beyond Olive. C-1 shows that enlarging a
+single limit of a script system, here the element size, can multiply
+worst-case cost through opcodes that were harmless at the old limit; any
+proposal that puts multi-kilobyte signatures on a Bitcoin-like stack needs
+the same analysis. H-1 shows how easily a hash-based design inherits an
+elliptic-curve dependency from wallet infrastructure: the signatures were
+post-quantum, the key derivation was not.

@@ -1,0 +1,105 @@
+\section{Supply, rewards and fees}\label{sec:emission}
+
+\subsection{Supply}
+
+The cap is $\mathit{MAX} = 21{,}000{,}000\OLV$. The genesis block mints
+nothing. Every snapshot balance of at least \code{MIN_CLAIM} (proposed:
+10,000 satoshi) is reserved for its owner, $C_{\mathrm{ALL}}$ in total, and
+is minted only when claimed. The \emph{reward pool} starts with what is
+left,
+\[
+P(1) = \mathit{MAX} - C_{\mathrm{ALL}},
+\]
+plus the total of the balances below the minimum if the deployment assigns
+them to the pool. With a snapshot in mid-2027, $C_{\mathrm{ALL}}$ is at most
+about 20.22 million, so the pool starts near 781,000\OLV. Reserving every
+balance is what allows anyone to claim without registering; its price is a
+small pool until the first release.
+
+\subsection{Block subsidy}\label{sec:subsidy}
+
+With $D = 303{,}311$ and $R = 4{,}320$, in integer arithmetic on satoshi:
+\begin{align*}
+S(h) &= \lfloor P(h)/D \rfloor, \\
+S'(h) &= \begin{cases}\lfloor S(h)\,h/R\rfloor & h < R \quad\text{(slow start, 30 days)}\\ S(h) & \text{otherwise,}\end{cases}\\
+P(h+1) &= P(h) - S'(h) + W(h) - B(h) + \mathit{Rel}(h).
+\end{align*}
+Each block pays $1/D$ of the pool, so half of whatever is in the pool is
+paid out in $D\ln 2 \approx 210{,}240$ blocks, four years: Bitcoin's
+halving curve without the steps. $W(h)$ is the share of block $h$'s fees
+that enters the pool (below), $B(h)$ the canary reward if the canary first
+fires in block $h$ (Section~\ref{sec:canary}), and $\mathit{Rel}(h)$ the
+amount released into the pool when a claim window closes with block $h$.
+Nodes keep $P$ with each block index entry, so every branch of a fork has
+its own value.
+
+\subsection{Fee smoothing}
+
+Fees are never burned. With $F(h)$ the total fees of block $h$ and
+\code{FEE_POOL_PERCENT} = 50 (decided; the value is fixed at deployment),
+\[
+W(h) = \lfloor F(h)\cdot 50/100 \rfloor, \qquad
+\text{coinbase}(h) \le S'(h) + F(h) - W(h) + B(h).
+\]
+Half of each block's fees is paid at once to its miner and half over the
+following years through the subsidy formula. A block with unusually high
+fees thus pays most of the excess to later miners, which removes most of
+the gain from forking a block for its fees~\ncite{carlsten}, and the pool
+gives a long tail of rewards without new coins. The known weakness is that
+users can pay miners outside the chain; that is possible under any fee rule
+and is limited by the convenience of ordinary fees. A consensus fee floor
+and a tail emission were considered and rejected: the first fixes a price
+in a currency whose value the chain cannot know, the second breaks the cap.
+
+\subsection{Releases and the team allocation}
+
+When direct claims end (after block $H_D$) the unclaimed unregistered
+entries are released, and when registered claims end (after block $H_R$)
+the unclaimed registered entries are. For a released amount $U$:
+\[
+T = \min\bigl(\lfloor U\cdot \code{TEAM_PERCENT}/100\rfloor,\
+\code{TEAM_CAP} - \text{(team allocation so far)}\bigr), \qquad
+\mathit{Rel} = U - T.
+\]
+\code{TEAM_PERCENT} (for example 50) and \code{TEAM_CAP} (proposed:
+1,050,000\OLV, 5\% of the cap) are deployment values. The team allocation
+is not paid at once: from the release on, each coinbase must pay
+$\lfloor T/210{,}240\rfloor$ to one of a fixed list of team outputs, in
+rotation, for four years. By default the team receives no share of block
+rewards and nothing before $H_D$. Because lost coins are never claimed, the
+cap will almost certainly be reached at the first release; everything else
+goes to miners through the pool.
+
+\subsection{What the schedule looks like}
+
+Figure~\ref{fig:emission} shows the subsidy for three levels of
+participation. During the first year the pool holds only the unreserved
+781,000\OLV{} and the subsidy is about 2.3\OLV{} per block. After $H_D$ the
+pool receives the unclaimed balances and the subsidy jumps to 49, 32 or
+15\OLV{} if 25\%, 50\% or 75\% of the balances were claimed, and then
+halves every four years (yearly averages: 44.7, 37.6, 31.6 in years 2 to 4
+for the 25\% case; 14.1, 11.9, 10.0 for the 75\% case). Merged mining
+costs pools almost nothing extra, so a small first-year reward may suffice
+to attract hashrate, but this is an untested assumption
+(Section~\ref{sec:discussion}).
+
+\begin{figure}[tbp]
+\centering
+\includegraphics{figures/fig_emission.pdf}
+\caption{Block subsidy over twelve years, computed block by block from the
+rules of Section~\ref{sec:subsidy}, with $C_{\mathrm{ALL}} = 20{,}218{,}753$
+reserved, \code{TEAM_PERCENT} = 50 and \code{TEAM_CAP} = 1,050,000. Fees,
+the canary reward and the release at $H_R$ are left out.}
+\label{fig:emission}
+\end{figure}
+
+\paragraph{The cap holds.} Coins come into existence in exactly four ways:
+a claim (at most the entry's reserved amount, once per entry), a subsidy
+(taken out of $P$), a team payment (taken out of a release) and the canary
+reward (taken out of $P$). Fees move existing coins. Since
+$C_{\mathrm{ALL}} + P(1) \le \mathit{MAX}$ and every release moves a
+reserved amount that can no longer be claimed into $P$ or the team
+allocation, the sum of claimed coins, paid subsidies, team payments, the
+pool and the still-claimable reserve never exceeds $\mathit{MAX}$. A
+coinbase that claims less than it may destroys the difference, as in
+Bitcoin.

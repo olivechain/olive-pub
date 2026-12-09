@@ -1,0 +1,109 @@
+\section{Introduction}\label{sec:intro}
+
+\paragraph{The problem.}
+A bitcoin is spent by a signature under a secp256k1 key, ECDSA or Schnorr.
+Shor's algorithm~\ncite{shor} computes discrete logarithms on a quantum
+computer, so a large enough machine turns any exposed public key into its
+private key. In March 2026 Babbush et al.\ gave circuits for the 256-bit
+elliptic-curve discrete logarithm on secp256k1 with at most 1,200 logical
+qubits and 90 million Toffoli gates (or 1,450 and 70 million), and estimated
+that a superconducting machine with fewer than half a million physical qubits
+would run them in minutes~\cite{babbush}. Their analysis separates
+\emph{at-rest} attacks, on keys that sit exposed on the chain, from
+\emph{on-spend} attacks, on keys revealed by a transaction waiting in the
+mempool; they estimate about nine to twelve minutes per key once the first
+half of the computation has been prepared in advance, the same order as
+Bitcoin's block interval. The same paper counts about 1.7 million BTC in
+pay-to-public-key outputs and about 6.7 million BTC in addresses whose key is
+already public. Bitcoin's own migration is under discussion: BIP-360 defines an
+output type without a key-path spend~\cite{bip360}, and BIP-361 proposes to
+phase out elliptic-curve signatures altogether~\ncite{bip361}. Neither is
+deployed, and the second requires a decision about coins whose owners never
+move them, which the Bitcoin community has not taken.
+
+\paragraph{A second problem: which post-quantum assumption?}
+The default replacement for ECDSA is ML-DSA (FIPS~204)~\cite{fips204}, whose
+security rests on Module-LWE and a Module-SIS variant over the ring
+$\mathbb{Z}_q[X]/(X^{256}+1)$. In 2026 the confidence of practitioners in
+structured lattices as a \emph{decades-long} foundation was shaken, not by a
+break but by a change in the rate of discovery. In July, an AI system working
+with one researcher improved the best key-recovery attack on the lattice
+signature candidate HAWK~\ncite{anthropicfrt}. On November~30, Anthropic
+published four papers, found with unreleased models and accompanied by a
+machine-checked formalization, the first of which gives a quasi-polynomial
+quantum algorithm for module lattices of polylogarithmic rank over
+power-of-two cyclotomic rings~\ncite{anthropiclattice}. An independent group
+of cryptographers assessed the result the same day: the algorithm is far more
+expensive than the best known attacks at every standardized parameter set
+(even $2^{1000}$ quantum operations would not suffice against ML-KEM-512 or
+ML-DSA-44), there is no classical improvement, and migration to the
+standardized schemes should continue, with hybrids and crypto-agility where
+possible~\cite{cirg}. Two days later the NSA urged owners of national
+security systems to accelerate their post-quantum transition~\ncite{nsa}, and a
+week earlier the Ethereum Foundation had announced that it would move its
+protocol to hash-based signatures, citing AI-driven cryptanalysis as a more
+urgent risk than quantum computers~\ncite{ethpqai}.
+
+For most systems the right response is the one the reviewers recommend:
+deploy ML-KEM and ML-DSA, in hybrid form, and stay agile. A currency is a
+harder case on each count. Its keys guard value directly and for decades; a
+break is irreversible theft, with no certificate to revoke; a hybrid of two
+signatures costs the sum of their sizes in every transaction; and agility
+means a contentious change to consensus rules. A currency should therefore
+start from the most conservative assumption available. Hash-based signatures
+offer it: the security of SLH-DSA (FIPS~205)~\cite{fips205} rests only on
+properties of its hash function (pseudorandomness and variants of preimage
+and second-preimage resistance~\ncite{sphincsplus,hulsingkudinov}), and
+Bitcoin already depends on SHA-256 for its proof of work, its transaction
+identifiers and its Merkle trees.
+
+\paragraph{This paper.}
+We describe \emph{Olive}, a Bitcoin-derived chain built on that single
+assumption, and a prototype of it on the Bitcoin Core~v32.1 code base. Olive
+is not a proposal to change Bitcoin. It is a separate chain that any Bitcoin
+holder can move to without asking anyone's permission, designed so that it
+would still be standing if Bitcoin's own migration came late. The
+contributions are:
+
+\begin{enumerate}
+\item \textbf{A hash-only transaction layer} (Section~\ref{sec:tx}). Outputs
+commit to a Merkle root of scripts, as in BIP-360; scripts check
+SLH-DSA-SHA2-128s signatures through three new opcodes with versioned keys;
+elliptic-curve opcodes do not exist. A validation budget, two rules about
+large stack elements and a charge on hashing bound the worst-case cost of a
+block.
+\item \textbf{A claim mechanism without a premine}
+(Section~\ref{sec:claims}). Every Bitcoin balance at a snapshot is committed
+in the genesis block and is minted only when its owner claims it. A holder
+who registers before the cut-off is protected against a later quantum
+attacker; a holder who does not can still claim directly for one year, and a
+\emph{quantum canary}, a signature under a public key whose discrete
+logarithm nobody knows, ends direct claims as soon as anyone demonstrates a
+break. Unclaimed balances return to a reward pool.
+\item \textbf{Consensus for a small chain next to a large one}
+(Section~\ref{sec:consensus}). Merged mining with Bitcoin, the ASERT
+difficulty rule with a 12-hour half-life, and notary checkpoints that limit
+deep reorganizations during the first four years and then switch off.
+\item \textbf{Emission and capacity rules} (Sections~\ref{sec:consensus}
+and~\ref{sec:emission}). A 21-million cap, rewards with a smooth four-year
+half-life paid from a pool, fee smoothing through the same pool, and a block
+weight limit that follows demand between 4 and 16 million weight units but
+can at most double in a year.
+\item \textbf{Implementation, review and measurement}
+(Sections~\ref{sec:security} and~\ref{sec:eval}). The prototype changes about
+7,700 lines of Bitcoin Core outside tests, passes its unit, functional and
+fuzz tests, and went through three internal review rounds that found two
+critical and five high-severity defects, all fixed. We measure the exact
+number of SHA-256 compressions of each signature operation, for the
+parameter set Olive uses and for the 3,856-byte set of NIST's draft
+SP~800-230~\cite{sp800230}, and derive what shorter hash-based signatures
+would and would not change (Section~\ref{sec:sig}).
+\end{enumerate}
+
+\paragraph{Status.}
+Olive is a prototype. No network is running, several parameters are
+proposals, and the economic and operational assumptions of
+Section~\ref{sec:discussion} are untested. The specification in this paper is
+meant to be complete enough for an independent implementation. The
+prototype is available at
+\url{https://github.com/olivechain/olive-pub}.

@@ -1,0 +1,136 @@
+\section{Goals, model and overview}\label{sec:overview}
+
+\subsection{Design goals}
+
+\begin{enumerate}[label=\textbf{G\arabic*}]
+\item \textbf{No elliptic curve protects a coin.} Every output is a script
+tree whose spending conditions use only hash-based signatures, hash locks
+and time locks. No public key is on the chain before an output is spent, and
+the key revealed at spend time is a hash-based key.
+\item \textbf{A fair start for Bitcoin holders.} A holder can claim,
+one-for-one, the balance an address holds at a snapshot. Nothing is minted at
+genesis, and balances nobody claims are never minted to anyone in
+particular: they fund block rewards (and a capped, vested team allocation).
+\item \textbf{Bitcoin's monetary shape.} A cap of 21,000,000 coins (ticker
+OLV, $10^{8}$ satoshi each) and block rewards that halve about every four
+years, smoothly instead of in steps.
+\item \textbf{Few new trust assumptions.} Security comes from SHA-256d proof
+of work, merge-mined with Bitcoin. Notaries are a temporary safety net with a
+fixed sunset. Registrars are untrusted: everything they publish can be
+re-checked by anyone.
+\item \textbf{Conservative engineering.} The Bitcoin Core code base, the
+UTXO model, Bitcoin's script system minus elliptic-curve operations, no
+general-purpose smart contracts.
+\end{enumerate}
+
+Olive does not try to protect coins on Bitcoin itself, to serve holders of
+other chains, or to add privacy beyond Bitcoin's; registration publicly
+links a Bitcoin address to an Olive address.
+
+\subsection{Adversaries and assumptions}\label{sec:model}
+
+\begin{description}[leftmargin=1.2em,style=nextline]
+\item[Quantum adversary $\mathcal{Q}$.] From an unknown time $T_Q$ on,
+$\mathcal{Q}$ computes a secp256k1 private key from its public key.
+\textbf{A1}: $T_Q$ is later than the registration cut-off. Registered
+entries are then safe for good. Direct claims additionally assume that $T_Q$
+is later than their end height $H_D$; a public break before $H_D$ fires the
+canary and ends them at once, and a silent break before $H_D$ can steal
+unregistered entries whose keys are exposed.
+\item[Hash adversary.] Classical or quantum generic attacks on SHA-256.
+\textbf{A2}: SHA-256 keeps the preimage, second-preimage and collision
+resistance and the pseudorandomness that SLH-DSA category~1 and Bitcoin
+assume.
+\item[Miners $\mathcal{M}$.] Up to a large share of the merge-mining
+hashrate. Any small proof-of-work chain can be reorganized by a hashrate
+majority; notary checkpoints bound the depth during the bootstrap period.
+\item[Notaries $\mathcal{N}$.] \textbf{A3}: fewer than $t$ of the $n$ notary
+keys are malicious or compromised, with $t > n/2$. Two conflicting
+checkpoints then require at least $2t-n$ notaries to sign both, which is
+publicly provable. Notaries cannot produce blocks, censor transactions or
+touch claims, and the chain does not stop if they are silent.
+\item[Registrars $\mathcal{R}$.] Untrusted. A registrar can refuse or lose a
+registration but cannot forge one.
+\item[Network adversary.] Eclipse, partition and delay, against which Olive
+has Bitcoin Core's peer-to-peer protections and nothing more.
+\item[Bitcoin's history.] \textbf{A4}: Bitcoin's chain up to the snapshot
+block, once buried under at least 100 blocks, does not change.
+\end{description}
+
+\subsection{Overview}
+
+Figure~\ref{fig:overview} shows the parts. Before launch, holders may
+\emph{register}: sign, with the Bitcoin key, a statement naming an Olive
+address. Registrars collect statements into batches and anchor each batch's
+Merkle root in a Bitcoin transaction. At a cut-off height a deterministic
+program, the \emph{genesis builder}, reads Bitcoin's UTXO set and the
+batches and produces the \emph{claims set}: one entry per Bitcoin output
+script with its balance and, if registered, its Olive script. The Olive
+genesis block commits to the root of that set and mints nothing.
+
+After launch, blocks are found by Bitcoin miners as a by-product of mining
+Bitcoin (AuxPoW). A registered entry is claimed by a transaction signed
+with the registered SLH-DSA key (\emph{path A}); any entry can be claimed
+until height $H_D$ by a Bitcoin signature (\emph{path B}), unless the canary
+has fired. Claimed coins are ordinary Olive outputs from then on. Block
+rewards come from a pool that starts with the part of the 21 million that
+no Bitcoin balance reserves and is refilled when the claim windows close.
+During the first 210,240 blocks a set of notaries signs a checkpoint every
+36 blocks, and nodes refuse to reorganize below the latest one.
+
+\begin{figure}[tbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  blk/.style={draw, minimum width=11mm, minimum height=7mm, inner sep=1pt},
+  note/.style={draw, rounded corners=2pt, align=left, inner sep=3pt, font=\footnotesize},
+  arr/.style={-{Stealth[length=2mm]}, thin},
+  lab/.style={font=\footnotesize, align=center}]
+% Bitcoin chain
+\node[lab, anchor=east] at (-0.75,2.6) {Bitcoin};
+\foreach \i in {0,...,7} { \node[blk] (b\i) at (\i*1.4,2.6) {}; }
+\foreach \i [evaluate=\i as \j using int(\i+1)] in {0,...,6} { \draw[arr] (b\i) -- (b\j); }
+\node[lab, above=1pt of b2] {cut-off};
+\node[lab, above=1pt of b3] {snapshot};
+\node[note] (anc) at (0.7,3.95) {anchors of registration batches};
+\draw[arr] (anc.south -| b0.north) -- (b0.north);
+\draw[arr] (anc.south -| b1.north) -- (b1.north);
+% Olive chain
+\node[lab, anchor=east] at (-0.75,0) {Olive};
+\node[blk, fill=black!8] (g) at (4.2,0) {G};
+\foreach \i in {1,2,3} { \node[blk] (o\i) at (4.2+\i*1.4,0) {\i}; }
+\node[lab] at (9.5,0) {$\cdots$};
+\draw[arr] (g) -- (o1); \draw[arr] (o1) -- (o2); \draw[arr] (o2) -- (o3);
+% genesis builder
+\node[note] (gb) at (1.3,1.25) {genesis builder:\\UTXO set + batches\\$\rightarrow$ claims root};
+\draw[arr] (b3.south) |- (gb.east);
+\draw[arr] (gb.south) |- (g.west);
+% AuxPoW
+\draw[arr, dashed] (b5.south) -- (o1.north);
+\draw[arr, dashed] (b6.south) -- (o2.north);
+\draw[arr, dashed] (b7.south) -- (o3.north);
+\node[lab, anchor=west, align=left] at (10.5,1.3) {AuxPoW: the parent\\block's coinbase\\commits to the\\Olive block};
+% claims and notaries
+\node[note, anchor=north west] (cl) at (-0.6,-0.95) {claims: path A (registered, SLH-DSA key);\\path B (Bitcoin signature, until $H_D$ or the canary)};
+\draw[arr] (cl.north -| o1.south) -- (o1.south);
+\node[note, anchor=north west] (nt) at (8.0,-0.95) {notary checkpoint every 36 blocks\\(until height 210,240)};
+\draw[arr] (nt.north -| o3.south) -- (o3.south);
+\end{tikzpicture}
+\caption{Olive at a glance. Registration statements are anchored in Bitcoin
+before the cut-off; the genesis block (G) commits to the claims set built
+from Bitcoin's UTXO set and mints nothing; blocks carry merged-mining proofs
+from Bitcoin blocks; claims turn reserved balances into ordinary outputs.}
+\label{fig:overview}
+\end{figure}
+
+\subsection{Notation}
+
+$\THash{tag}(x)$ is BIP-340's tagged hash, $\mathrm{SHA256}(\mathrm{SHA256}(tag)
+\cat \mathrm{SHA256}(tag) \cat x)$. $\cat$ is concatenation; $\mathrm{ser}_{32}$
+and $\mathrm{ser}_{64}$ are little-endian integers of 4 and 8 bytes unless
+stated otherwise; $\mathrm{ser}(s)$ is a byte string with Bitcoin's
+compact-size length prefix. Heights $h$ are Olive block heights; a ``year''
+is 52,560 blocks. Weight is Bitcoin's: four units per non-witness byte, one
+per witness byte. Status words follow the specification: \emph{decided}
+(fixed in the design), \emph{proposed} (this draft's recommendation) and
+\emph{deploy} (a value fixed at launch).

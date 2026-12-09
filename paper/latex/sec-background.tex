@@ -1,0 +1,158 @@
+\section{Background}\label{sec:background}
+
+\subsection{The quantum threat to Bitcoin}
+
+\paragraph{Algorithms and resources.}
+Shor's algorithm solves the discrete logarithm problem in polynomial
+time~\ncite{shor}. Estimates of what it takes to run it against a 256-bit
+curve have fallen steadily: Roetteler et al.\ counted 2,330 logical
+qubits~\ncite{roetteler}; Litinski gave a circuit with 50 million Toffoli
+gates~\ncite{litinski}; for the related problem of RSA-2048, Gidney and
+Eker\aa{} estimated 20 million noisy qubits in 2021~\ncite{gidneyekera} and
+Gidney fewer than one million in 2025~\ncite{gidney25}. The estimate of
+Babbush et al.\ quoted in Section~\ref{sec:intro} is the first that is
+specific to secp256k1 and to an attack fast enough to race a confirmation;
+its circuits were withheld and attested by a zero-knowledge
+proof~\cite{babbush}. Grover's algorithm~\ncite{grover} gives only a
+quadratic speed-up for preimage search and quantum collision
+search~\ncite{bht} at best a cube-root bound on queries; detailed costings
+of Grover's algorithm against SHA-256 put a preimage attack far out of
+reach~\ncite{amy}.
+
+\paragraph{What is exposed.}
+A Bitcoin public key is exposed \emph{at rest} when it appears in an unspent
+output (pay-to-public-key, Taproot, bare multisig) or has been revealed by an
+earlier spend from a reused address, and \emph{on spend} for the minutes or
+hours that a transaction waits for confirmation. Aggarwal et al.\ analysed
+both in 2018~\ncite{aggarwal}. Recent measurements put the at-rest exposure
+at roughly 6 to 7 million BTC: about 6.7 million by Babbush et
+al.~\cite{babbush}, 6.04 million (30.2\% of issued supply) by
+Glassnode~\ncite{glassnode}, about 6.26 million by Chaincode
+Labs~\ncite{chaincode}. Hash-protected outputs (P2PKH, P2WPKH, P2SH, P2WSH)
+are safe at rest until they are spent. NIST's transition plan deprecates
+quantum-vulnerable public-key algorithms after 2030 and disallows them after
+2035~\ncite{ir8547}.
+
+\subsection{Post-quantum signatures}\label{sec:pqsigs}
+
+Table~\ref{tab:families} lists the families that matter here.
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l l r r L@{}}
+\toprule
+Scheme & Assumption & Key & Signature & Status and remarks \\
+\midrule
+ECDSA / Schnorr & ECDLP & 33 / 32 & 72 / 64 & broken by Shor's algorithm \\
+ML-DSA-44 & MLWE, MSIS & 1,312 & 2,420 & FIPS~204 (2024)~\cite{fips204}; category 2 \\
+ML-DSA-65 & MLWE, MSIS & 1,952 & 3,309 & category 3 \\
+ML-DSA-87 & MLWE, MSIS & 2,592 & 4,627 & category 5 \\
+Falcon-512 (FN-DSA) & NTRU, SIS & 897 & 666 & FIPS~206 not yet published~\ncite{fndsaplan}; floating-point sampling~\ncite{falcon} \\
+SLH-DSA-SHA2-128s & SHA-256 & 32 & 7,856 & FIPS~205 (2024)~\cite{fips205}; stateless, $2^{64}$ signatures per key; category 1 \\
+SLH-DSA-SHA2-128f & SHA-256 & 32 & 17,088 & fast-signing variant \\
+SLH-DSA-SHA2-192s & SHA-256, SHA-512 & 48 & 16,224 & category 3 \\
+SLH-DSA-SHA2-256s & SHA-256, SHA-512 & 64 & 29,792 & category 5 \\
+SLH-DSA-SHA2-128-24 & SHA-256 & 32 & 3,856 & SP~800-230 draft (April 2026)~\cite{sp800230}; $2^{24}$ signatures per key \\
+XMSS, LMS & hash function & 56--68 & 1,452--2,500 & SP~800-208~\ncite{sp800208}; stateful; sizes for $2^{10}$ signatures \\
+\bottomrule
+\end{tabularx}
+\caption{Signature schemes discussed in this paper; public-key and signature
+sizes in bytes. MLWE and MSIS are the module learning-with-errors and short
+integer solution problems. Security categories are NIST's (category 1: at
+least as hard to break as AES-128).}
+\label{tab:families}
+\end{table}
+
+\paragraph{Lattice signatures.}
+ML-DSA derives from CRYSTALS-Dilithium~\ncite{dilithium}. Its hardness
+assumptions, Module-LWE and Module-SIS, descend from Ajtai's and Regev's
+worst-case to average-case reductions~\ncite{ajtai,regev} through the ring
+and module variants that make keys small~\ncite{lpr,langloisstehle}. The
+module structure is what distinguishes these problems from unstructured
+lattice problems, and it is where cryptanalysis has made progress: for ideal
+lattices (module rank one) in cyclotomic rings, quantum algorithms recover
+short generators of principal ideals and approximate short vectors within
+subexponential factors~\ncite{cdpr,cdw}. Falcon is more compact but signs
+with floating-point Gaussian sampling, which is hard to implement in constant
+time; NIST has not yet published its standard~\ncite{fndsaplan}.
+
+\paragraph{Hash-based signatures.}
+Lamport's one-time signatures and Merkle's trees~\ncite{merkle} lead to the
+stateful schemes XMSS~\ncite{xmss,rfc8391} and LMS~\ncite{rfc8554}, in which
+each leaf of a Merkle tree signs once and the signer must never reuse a leaf.
+SPHINCS~\ncite{sphincs} removed the state by making the tree so large that a
+leaf chosen pseudorandomly from the message is safe to use, and
+SPHINCS$^+$~\ncite{sphincsplus}, standardized as SLH-DSA~\cite{fips205},
+refined it. An SLH-DSA signature consists of a randomizer, a FORS signature
+(a few-time signature over $k$ trees of height $a$) and a hypertree signature
+($d$ layers of XMSS trees of height $h'$, each signing the root below it with
+WOTS$^+$~\ncite{wotsplus}); its size is $(1 + k(1+a) + h + d\cdot
+\mathit{len})\,n$ bytes for $n$-byte hashes and total height $h = d\,h'$. Its
+security reduces tightly to properties of the hash
+function~\ncite{hulsingkudinov}. Two weaknesses have been found and fixed or
+bounded: SHA-256's Merkle--Damg\aa{}rd structure weakened the category-5
+parameter sets~\ncite{perlner}, which is why FIPS~205 uses SHA-512 for some
+functions at categories 3 and 5 (category 1, which Olive uses, was not
+affected); and a fault during signing can make the hypertree sign two
+different values with one WOTS$^+$ key, which yields
+forgeries~\ncite{castelnovi,genet}, a concern for signing devices that
+Section~\ref{sec:sec-wallet} returns to.
+
+\subsection{AI-assisted cryptanalysis and the 2026 lattice
+results}\label{sec:ai}
+
+Post-quantum candidates have failed late before. SIKE, a fourth-round
+candidate of the NIST process, fell to a classical key recovery in
+2022~\ncite{castryckdecru}; Rainbow, a third-round finalist, was broken the
+same year~\ncite{beullens}; and a 2024 claim of a polynomial-time quantum
+algorithm for lattice problems~\ncite{chen} was retracted by its author
+within days, after a bug was found, but not before it showed how little
+warning a real result would give. What changed in
+2026 is the source of new results.
+
+\begin{itemize}
+\item \textbf{HAWK (July).} Anthropic's Frontier Red Team reported an
+improved key-recovery attack on the lattice signature candidate
+HAWK~\ncite{hawk}, found by a pre-release model working with one researcher;
+by its account the attack halves the effective key size (for HAWK-256, from
+$2^{64}$ to $2^{38}$ operations) and does not carry over to other lattice
+schemes~\ncite{anthropicfrt}.
+\item \textbf{Module lattices (November 30).} The lead paper of Anthropic's
+release, ``Galactic quasi-polynomial quantum algorithms for integral and
+module lattices'', gives quantum algorithms whose running time is
+quasi-polynomial for module lattices of rank $k \le \log^{O(1)} n$ over
+$\mathbb{Z}[x]/(x^n+1)$, $n$ a power of two~\cite{anthropiclattice}. In
+that setting they approximate SVP, SIVP and CVP within factors $O(kn)$,
+solve random instances of search Module-LWE with short secret and error
+for prime moduli of polynomial size, solve Module-SIS within a factor
+$O(\sqrt{kn})$ of Minkowski's bound for sufficiently large moduli, and,
+for NTRU lattices modulo $q$ with a key of norm below $\sqrt q$, find the
+densest rank-one submodule, which contains the key. The bounds are
+asymptotic, and the paper states that the algorithms are not practical
+for the parameter sets of ML-KEM and ML-DSA: for ring degree $n$ and rank
+$k$ its Gaussian sampler runs on lattices of rank greater than $n^{52k^2}$,
+and at rank 1024 one step of its decoder prepares about $2^{840}$ copies
+of a quantum state. Its asymptotic families extend the standards'
+parameters to growing $n$, whereas the standards fix $n = 256$ and raise
+the rank. Three companion papers strengthen reductions for unstructured
+lattices.
+\item \textbf{Assessments.} The Cryptography Incident Review Group, 21
+cryptographers who had the papers two weeks in advance, found no impact on
+deployed parameters, expected the algorithm to be improved, and recommended
+the highest security levels, hybrids of schemes with different mathematical
+foundations, and more diverse standards~\cite{cirg}. Their statement also
+distinguishes this work from recent classical, slightly subexponential
+attacks on structured lattices that build on a claimed refutation of the
+Exponential Time Hypothesis, still under review. Riedinger argues that at
+cryptographic sizes the quantum algorithm exceeds thermodynamic limits by a
+wide margin~\ncite{riedinger}. Anthropic's own statement was that the result
+lowers its long-term confidence in structured lattices without practical
+consequences today~\ncite{anthropiclattice}.
+\end{itemize}
+
+We draw one conclusion for the design of a currency and no more: these
+results do not break ML-DSA, and a system that can rotate keys should deploy
+it; but the algebraic structure that makes lattice signatures small is under
+sustained and now partly automated study, and a chain that cannot rotate
+millions of dormant keys should not depend on that structure if it can avoid
+it. Hash-based signatures avoid it at a known price in bytes.

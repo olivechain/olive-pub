@@ -1,0 +1,119 @@
+\section{Related work}\label{sec:related}
+
+\subsection{Migrating Bitcoin itself}
+
+\paragraph{Output types and sunsets.}
+BIP-360 (Pay-to-Merkle-Root) adds a SegWit version~2 output that commits to
+a script tree with no internal key, which removes Taproot's exposed key and
+with it the at-rest (``long-exposure'') attack; it defines no post-quantum
+signature opcode and leaves the on-spend attack to later
+proposals~\cite{bip360}. Olive uses BIP-360's output construction almost
+unchanged (Section~\ref{sec:outputs}). BIP-361 proposes the other half, a
+staged sunset of elliptic-curve signatures: first no new payments to legacy
+scripts, then legacy signatures become invalid, with a possible later
+recovery path by zero-knowledge proof for owners who can prove knowledge of
+a seed~\ncite{bip361}. Ruffing shows that a Taproot output remains a binding
+commitment to its script tree against quantum adversaries, so that
+script-path spending could survive a ban on key-path
+spending~\ncite{ruffing}.
+
+\paragraph{Commit--reveal and lifting.}
+Fawkescoin~\ncite{fawkescoin} showed that a currency can run on hash
+commitments alone. Stewart et al.~\ncite{stewart} turned the idea into a
+transition protocol in which an owner first commits to, and after a long
+delay reveals, a move from an elliptic-curve key to a quantum-resistant one;
+Dryja proposed a soft-fork variant in 2025~\ncite{dryja}. Sattath and
+Wyborski~\ncite{sattath} introduced \emph{signature lifting}: when a
+post-quantum one-way function lies somewhere between the secret and the
+public key, as for addresses that hash the key or wallets that derive keys
+from a seed, the owner can prove knowledge of the preimage with a
+post-quantum proof and spend safely even after the curve is broken. The same
+paper introduces \emph{quantum canaries}, puzzles whose solution signals the
+arrival of quantum adversaries. Olive's canary (Section~\ref{sec:canary}) is
+a concrete one with a single purpose, ending elliptic-curve claims; Olive
+does not yet use lifting, which Section~\ref{sec:future} discusses as the
+natural successor to its direct claims. Proposals to put a bounty on a
+published elliptic-curve challenge key have been made for Bitcoin as
+well~\ncite{aronesty}.
+
+\paragraph{Hash-based signatures for Bitcoin.}
+Kudinov and Nick~\ncite{kudinovnick} study which hash-based schemes fit
+Bitcoin. They argue that keys which sign far fewer than $2^{64}$ times
+permit much smaller signatures, and that NIST category~1 suffices because
+a Grover preimage search on a 128-bit hash needs a circuit of about
+$2^{78}$ Toffoli depth, against about $2^{37}$ for Shor's algorithm on
+secp256k1. Limiting the signatures alone brings SPHINCS$^+$ to about
+4,144 bytes for $2^{40}$ signatures and 3,888 for $2^{30}$; adding the
+modifications WOTS+C, FORS+C and PORS+FP, which find a suitable message
+encoding by a search during signing, gives 4,036, 3,440 and 3,128 bytes
+for $2^{40}$, $2^{30}$ and $2^{20}$ signatures. They also observe that
+hash-based keys have no public child derivation but admit hardened,
+seed-based derivation, which is what Olive's wallet does
+(Section~\ref{sec:wallet}). Their
+later SHRINCS proposal combines a stateful path with signatures of a few
+hundred bytes and a stateless fallback of several
+kilobytes~\ncite{shrincs}. On the standards side, Fluhrer and
+Dang~\ncite{fluhrerdang} explored SLH-DSA parameter sets for fewer
+signatures, which led to NIST's draft SP~800-230~\cite{sp800230};
+SPHINCS+C~\ncite{sphincsc} compresses SPHINCS$^+$ signatures for a small
+cost in signing time and none in assumptions. Section~\ref{sec:short} measures what the draft set would mean
+for Olive.
+
+\subsection{Post-quantum ledgers}
+
+The Quantum Resistant Ledger has run on stateful XMSS since
+2018~\ncite{qrl}; statefulness is manageable there because an address
+signs a bounded number of times, but it puts the burden of never reusing an
+index on every wallet. Algorand certifies its state with Falcon signatures
+inside compact certificates~\ncite{micali}. Babbush et al.\ list QRL,
+Mochimo and Abelian as chains that rely on post-quantum cryptography alone,
+and Algorand, the XRP Ledger and Solana as chains with experimental
+deployments~\cite{babbush}. Ethereum plans hash-based signatures throughout:
+leanXMSS for validators, aggregated by a proof system, and hash-based account
+signatures, with target dates from 2027 to 2029~\ncite{ethpqai}. Two recent
+projects start from Bitcoin's code as Olive does but choose lattices: BTQ's
+Bitcoin Quantum uses ML-DSA with much larger blocks~\ncite{btq}, and
+Bitcoin2x combines BIP-360 outputs with ML-DSA-87 and SLH-DSA as a backup,
+presented as a stand-by fork~\ncite{bitcoin2x}. Table~\ref{tab:related}
+places Olive among these.
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l L L L@{}}
+\toprule
+System & Signatures that protect coins & Bitcoin balances & Status (Dec.\ 2026) \\
+\midrule
+Bitcoin + BIP-360 (+ BIP-361) & to be chosen; BIP-360 defines none & in place; unmoved coins are the open question & drafts \\
+QRL & XMSS (stateful, hash-based) & none & mainnet since 2018 \\
+Ethereum plan & hash-based (leanXMSS and others) & not applicable & research and test networks \\
+Bitcoin Quantum (BTQ)\nrf & ML-DSA (module lattices) & new chain & test network \\
+Bitcoin2x\nrf & ML-DSA-87, SLH-DSA backup & stand-by fork of Bitcoin & test network \\
+\textbf{Olive} & SLH-DSA-SHA2-128s only (SHA-256) & every balance claimable one-for-one; nothing minted at genesis & prototype, no network \\
+\bottomrule
+\end{tabularx}
+\caption{Olive and related systems.}
+\label{tab:related}
+\end{table}
+
+\subsection{Mechanisms Olive borrows}
+
+\emph{Merged mining} was introduced by Namecoin~\ncite{namecoin}; Judmayer
+et al.\ measured its effects, among them the concentration of hashrate in a
+few pools and the ease with which a large pool can attack a small
+merge-mined chain~\ncite{judmayer}. Olive answers the second with
+checkpoints that expire (Section~\ref{sec:notary}). The \emph{ASERT}
+difficulty rule comes from Bitcoin Cash~\ncite{asert}; Kraft analysed
+difficulty control for such systems~\ncite{kraft}. \emph{Adaptive block
+sizes} with a median rule exist in Monero, with a penalty on the block
+reward~\ncite{monero}, and in Bitcoin Cash since 2024~\ncite{abla}; Croman
+et al.\ and Decker and Wattenhofer measured what block size does to
+propagation~\ncite{croman,decker}. On fees, Carlsten et al.\ showed that
+without a block reward miners gain from forking fee-rich
+blocks~\ncite{carlsten}; Huberman et al.\ model the fee market as a
+congestion queue~\ncite{huberman}; Lee finds that an adaptive size limit
+combined with fee rules delays the point at which miners
+deviate~\ncite{lee}. The UTXO snapshot mechanism for fast node start-up is
+Bitcoin Core's \emph{assumeutxo}~\ncite{assumeutxo}. Olive's analysis of
+proof-of-work security is the standard one~\ncite{nakamoto,backbone,selfish},
+and Sattath's study of quantum mining~\ncite{sattathmining} applies to it
+unchanged.

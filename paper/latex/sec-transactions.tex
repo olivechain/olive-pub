@@ -1,0 +1,254 @@
+\section{Transactions and scripts}\label{sec:tx}
+
+Olive keeps Bitcoin's transaction format, including the segregated witness,
+and changes what an output may be and what a script may do. All rules of
+this section are active from height~1 on every public network.
+
+\subsection{Outputs}\label{sec:outputs}
+
+The \code{scriptPubKey} of every new output, coinbase outputs included,
+must be one of:
+
+\begin{enumerate}
+\item an \textbf{Olive script-tree output}, \code{OP_2 <32 bytes>}: witness
+version 2 with a 32-byte program, the root of a script tree; or
+\item \textbf{null data}: a script whose first byte is \code{OP_RETURN},
+which is unspendable and never enters the UTXO set.
+\end{enumerate}
+
+Every other script is consensus-invalid: P2PK, P2PKH, P2SH, P2WPKH, P2WSH,
+P2TR, bare scripts, other witness versions, and version~2 with another
+program length. Since no elliptic-curve output can be created, none can ever
+be spent. Addresses are bech32m with human-readable part \code{ol} (main
+network) or \code{tol} (test networks); version~2 encodes as \code{z}, so
+main-network addresses start with \code{ol1z}.
+
+\paragraph{Script tree.} The construction is BIP-360's~\cite{bip360}, with
+BIP-341's hashes~\ncite{bip341}:
+\begin{align*}
+\text{leaf hash} &= \THash{TapLeaf}(v \cat \mathrm{ser}(\mathit{script})), \\
+\text{branch hash} &= \THash{TapBranch}(\min(a,b) \cat \max(a,b)),
+\end{align*}
+where $v$ is the one-byte leaf version and the two children of a branch are
+ordered bytewise. The witness program is the root itself; there is no
+internal key and no tweak.
+
+\paragraph{Spending.} The witness stack is $[\,\text{inputs}\ldots,\
+\mathit{script},\ \mathit{control\ block}\,]$, optionally followed by an
+annex (a last element whose first byte is \code{0x50}), as in BIP-341.
+\begin{enumerate}
+\item Remove the annex if present; fail if fewer than two elements remain.
+\item The control block is $1 + 32m$ bytes, $0 \le m \le 128$. The high
+seven bits of its first byte are the leaf version; the low bit must be 1.
+The rest are $m$ sibling hashes.
+\item Compute the leaf hash of \emph{script} and hash up the path. Fail if
+the result is not the witness program.
+\item Execute \emph{script} under the rules of its leaf version with the
+remaining elements as the initial stack.
+\end{enumerate}
+Olive differs from BIP-360 in one point: a tree of a single leaf ($m = 0$)
+executes its script. BIP-360 makes depth-zero trees spendable without
+running the script, to discourage single-leaf elliptic-curve outputs; Olive
+has no such leaves, and the common single-key wallet output saves 32 bytes
+per input.
+
+\subsection{Leaf version \texttt{0xc0}: Olive script}\label{sec:opcodes}
+
+Leaf version \code{0xc0} runs BIP-342 tapscript~\ncite{bip342} with the
+changes below. All other leaf versions succeed unconditionally (and are
+non-standard), which keeps them available for soft forks.
+
+\paragraph{Removed.} \code{OP_CHECKSIG}, \code{OP_CHECKSIGVERIFY} and
+\code{OP_CHECKSIGADD} fail the script if executed (the multisig opcodes
+already fail in tapscript).
+
+\paragraph{Added.} Three of tapscript's \code{OP_SUCCESSx} code points
+become signature opcodes (Table~\ref{tab:opcodes}; the byte values are
+provisional).
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l c l L@{}}
+\toprule
+Opcode & Byte & Stack & Behaviour \\
+\midrule
+\code{OP_CHECKSIGSLHDSA} & \code{0xf0} & sig key $\rightarrow$ bool & verify; push 1 if valid, 0 if \emph{sig} is empty \\
+\code{OP_CHECKSIGSLHDSAVERIFY} & \code{0xf1} & sig key $\rightarrow$ & as above, then \code{OP_VERIFY} (an empty signature fails) \\
+\code{OP_CHECKSIGSLHDSAADD} & \code{0xf2} & sig $n$ key $\rightarrow$ $n'$ & for $k$-of-$n$ scripts: $n' = n+1$ for a valid signature, $n$ for an empty one; $n$ is a number of at most 4 bytes \\
+\bottomrule
+\end{tabularx}
+\caption{Signature opcodes of Olive script.}
+\label{tab:opcodes}
+\end{table}
+
+\begin{itemize}
+\item \emph{Key.} The key element is a version byte followed by the key.
+Version \code{0x00} is SLH-DSA-SHA2-128s with a 32-byte key (33 bytes in
+all); a version-0 element of another size fails the script. An empty key
+fails the script. \textbf{Any other version byte makes the check succeed
+without verification and without a charge to the validation budget}, so
+that a later soft fork can define the version; such keys are non-standard
+until then.
+\item \emph{Signature.} Empty, or 7,856 bytes (hash type
+\code{SIGHASH_DEFAULT}), or 7,857 bytes whose last byte is one of BIP-341's
+hash types \code{0x01}, \code{0x02}, \code{0x03}, \code{0x81}, \code{0x82},
+\code{0x83}. Any other size or hash type fails the script. A non-empty
+signature that does not verify fails the script; there is no ``false''
+result for a bad signature.
+\item \emph{Verification.} \code{SLH-DSA.Verify}(key, message, signature,
+context) of FIPS~205, with the message of Section~\ref{sec:sighash} and the
+context string \code{OLV/tx/1} (8 ASCII bytes).
+\end{itemize}
+
+A single-key output is the tree with the one leaf
+\code{<33-byte key> OP_CHECKSIGSLHDSA}; a $k$-of-$n$ leaf is
+\begingroup\small
+\begin{verbatim}
+<key1> OP_CHECKSIGSLHDSA <key2> OP_CHECKSIGSLHDSAADD ...
+    <keyn> OP_CHECKSIGSLHDSAADD <k> OP_NUMEQUAL
+\end{verbatim}
+\endgroup
+
+\paragraph{Stack elements.} Tapscript limits stack elements to 520 bytes,
+which a signature cannot meet. Leaf version \code{0xc0} raises the limit to
+7,857 bytes for the initial stack and for pushes. The limit of 1,000 stack
+elements is unchanged.
+
+\subsection{Bounding validation cost}\label{sec:budget}
+
+Tapscript has no opcode limit; its cost control is a per-input budget that
+only signature opcodes draw on. Raising the element size by a factor of 15
+without further rules would have made Olive script far more expensive to
+validate than Bitcoin script (Section~\ref{sec:review}, finding C-1). Three
+rules restore a linear bound.
+
+\begin{enumerate}
+\item \textbf{Validation budget.} Each input starts with a budget of
+$50 + {}$(serialized size of its witness). Each executed signature opcode
+with a non-empty signature under key version \code{0x00} subtracts 7,856;
+the script fails when the budget is negative. The charge precedes the
+checks of key and signature size, so every verification is paid for by a
+signature's worth of witness bytes.
+\item \textbf{No copies of large elements.} An opcode that copies a stack
+element fails the script if the element is larger than 520 bytes:
+\code{OP_DUP}, \code{OP_2DUP}, \code{OP_3DUP}, \code{OP_OVER},
+\code{OP_2OVER}, \code{OP_PICK}, \code{OP_TUCK}, and \code{OP_IFDUP}
+(which fails on such an element whether or not it duplicates). Opcodes that
+move or consume elements are unaffected. Each large element is then hashed
+or compared at most once, and a signature cannot be checked twice.
+\item \textbf{Hashing and deep stack access are charged.} The hash opcodes
+(\code{OP_RIPEMD160}, \code{OP_SHA1}, \code{OP_SHA256}, \code{OP_HASH160},
+\code{OP_HASH256}) subtract $32 + {}$(size of the hashed element) from the
+same budget, and \code{OP_PICK} and \code{OP_ROLL} subtract their depth. A
+hash lock on a 32-byte preimage costs 64.
+\end{enumerate}
+
+Together they keep the number of bytes hashed, the number of stack entries
+moved and the number of signatures verified proportional to the witness
+size. A block of 16 million weight units can contain at most about 2,000
+signature verifications (0.34~s on one core by Table~\ref{tab:slhcost}),
+and no script pattern we found costs more per witness byte than signature
+checking (Section~\ref{sec:worst}).
+
+\subsection{Signature message}\label{sec:sighash}
+
+The 32-byte message that is signed is
+\[
+\mathit{sighash} = \THash{OliveSighash}\bigl(\mathit{genesis\_hash} \cat
+\texttt{0x00} \cat \mathrm{SigMsg}(\mathit{hash\_type}, 1) \cat
+\mathit{ext}\bigr),
+\]
+where \emph{genesis\_hash} is the 32-byte hash of the network's genesis
+block, \code{0x00} is an epoch byte, SigMsg is BIP-341's common signature
+message with extension flag 1 (it covers the spend type, the amounts and
+scripts of all inputs, the outputs selected by the hash type, and the hash
+of the annex if there is one), and $\mathit{ext} = \mathit{leaf\_hash} \cat
+\texttt{0x00} \cat \mathit{codesep\_pos}$ is BIP-342's extension.
+
+Two separations follow. The genesis hash binds a signature to one Olive
+network, so a signature never verifies on another network or on a later
+fork that changes its genesis parameters. The FIPS~205 context string
+separates transaction signatures from every other use of an SLH-DSA key:
+notary checkpoints use \code{OLV/notary/1}, and a future Bitcoin soft fork
+that adopted SLH-DSA could not produce signatures valid on Olive.
+
+\subsection{Transaction size and policy}\label{sec:size}
+
+A one-input, two-output payment from a single-key output consists of 137
+non-witness bytes (version, one outpoint and sequence, two 43-byte outputs,
+lock time, counts) and a witness of 7,900 bytes: marker and flag (2), item
+count (1), signature with its length (3 + 7,856), the leaf script with its
+length (1 + 35) and the control block with its length (1 + 1). Its weight
+is $4\times137 + 7{,}900 = 8{,}448$, or 2,112 virtual bytes. The witness
+discount is kept, as in Bitcoin, because witness data does not enter the
+UTXO set: an Olive output is 43 bytes whatever the signature scheme.
+
+Relay policy follows Bitcoin Core's: a dust threshold computed from the
+cost of spending an output (6,174 satoshi at 3~sat/vB), a maximum standard
+transaction weight of 400,000 (about 49 inputs), and non-standardness of
+annexes outside claims, unknown leaf versions, the remaining
+\code{OP_SUCCESSx} code points and unknown key versions.
+
+\subsection{Wallet keys}\label{sec:wallet}
+
+Hash-based keys have no public derivation: there is no analogue of a
+BIP-32 extended public key from which a watch-only wallet could derive
+addresses~\ncite{bip32}. An early version of the prototype derived each
+SLH-DSA seed from a BIP-32 elliptic-curve private key; a review found that
+this reduced every SLH-DSA key to the secrecy of an elliptic-curve
+\emph{public} key that wallets store in the clear
+(Section~\ref{sec:review}, H-1). The wallet now uses a \textbf{hash-only key
+tree} modelled on SLIP-0010's hardened derivation~\ncite{slip10}:
+
+\begingroup\small
+\begin{verbatim}
+master:   I = HMAC-SHA512(key = "Olive SLH-DSA seed v1", data = seed)   (16-64 bytes)
+          k = I[0:32], c = I[32:64]
+child i:  only hardened children, i >= 2^31
+          I = HMAC-SHA512(key = c_parent, data = 0x00 || k_parent || ser32be(i))
+          k_i = I[0:32], c_i = I[32:64]
+SLH-DSA key of a node:
+          s = HMAC-SHA512(key = "Olive SLH-DSA keygen", data = k)[0:48]
+          (SK.seed, SK.prf, PK.seed) = s[0:16], s[16:32], s[32:48]
+key ID:   TaggedHash("Olive/keyid", k || c);  fingerprint = key ID[0:4]
+\end{verbatim}
+\endgroup
+
+\noindent
+Key IDs and fingerprints are hashes of a node's secret, so they name a key
+without helping anyone derive it. Extended private keys are written
+\code{olvprv} (main) or \code{tolvprv} (test) followed by the Base58Check
+encoding of $c \cat k \cat \mathit{depth} \cat \mathit{parent\
+fingerprint} \cat \mathit{child\ number}$ (73 bytes). There is no extended
+public key. A wallet's Olive master is drawn from 32 fresh random bytes, or
+from a BIP-39 seed; the distinct HMAC key makes the Olive tree independent
+of the BIP-32 tree of the same mnemonic, so nothing exposed on the Bitcoin
+side touches Olive keys. Appendix~\ref{app:vectors} gives test vectors.
+
+\paragraph{Descriptors and addresses.} \code{mr(TREE)} describes a
+script-tree output with the tree syntax of Bitcoin's \code{tr()}; leaves are
+\code{slh(KEY)} and \code{multi_slh(k,KEY,...)}. A key is a 33-byte
+versioned public key, or an Olive extended key with a hardened path and an
+optional hardened wildcard, such as \code{olvprv.../360h/0h/0h/0h/*h}; its
+public form \code{olvkey(<key ID>)/...} names the key without revealing it
+and expands only from a cache of derived public keys. Elliptic-curve keys
+are refused. Default wallets use \code{mr(slh(olvprv.../360h/c'/0h/0h/*h))}
+for receiving and \code{.../1h/*h} for change, with coin type $c = 0$ on the
+main network, and keep 20 keys ahead, since each key costs a key generation
+(22~ms).
+
+\paragraph{Signing.} Hedged signing, with fresh randomness in every
+signature, is the default. Because SLH-DSA is stateless and safe for
+$2^{64}$ signatures, address reuse costs privacy but not security. Partial
+signatures travel in PSBTs~\ncite{bip174} as proprietary fields (identifier
+\code{olive}): the signature under a key and leaf (subtype \code{0x00}),
+the leaf script with its control block (\code{0x01}), and the origin of a
+key in the key tree (\code{0x02}), the last two mirroring BIP-371's
+fields for Taproot~\ncite{bip371}. A signer that holds only its seed, such
+as a hardware wallet, exports public keys with their origins to a
+watch-only wallet and signs from the PSBT alone; the prototype includes a
+reference command for this flow.
+
+\paragraph{Signet.} Test networks with signed blocks~\ncite{bip325} use a
+script-tree challenge under the operators' SLH-DSA keys; the block
+signature is a 7,856-byte signature over BIP-325's synthetic transactions.

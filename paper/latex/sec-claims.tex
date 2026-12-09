@@ -1,0 +1,224 @@
+\section{Bringing Bitcoin balances to Olive}\label{sec:claims}
+
+Every Bitcoin balance in a snapshot is reserved at genesis and can be
+claimed one-for-one, in one of two ways (Table~\ref{tab:paths}). Path A is
+the protected route. Path B exists so that a holder who never heard of the
+registration can still claim, without anyone's permission.
+
+\begin{table}[tbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l L L@{}}
+\toprule
+ & Path A: pre-registration & Path B: direct claim \\
+\midrule
+When the holder acts & before the cut-off: signs, with the Bitcoin key, a statement naming an Olive address & after launch: signs a claim with the Bitcoin key \\
+Who checks the Bitcoin signature & the genesis builder, off chain and reproducibly & Olive nodes, when the claim is mined \\
+What authorizes the claim & an SLH-DSA signature under the registered Olive key & the Bitcoin signature itself \\
+Safe if elliptic curves break after the cut-off & yes & no: ends at $H_D$ or when the canary fires \\
+Window & until height $H_R$ (proposed: 210,240) & until height $H_D$ = 52,560 (decided) \\
+\bottomrule
+\end{tabularx}
+\caption{The two ways to claim a Bitcoin balance.}
+\label{tab:paths}
+\end{table}
+
+\subsection{The claims set and the genesis commitment}\label{sec:claimsset}
+
+The genesis builder is a deterministic program. Anyone with a Bitcoin node
+synced past the snapshot and the published registration batches obtains
+the same output.
+
+\begin{enumerate}
+\item For every output script in Bitcoin's UTXO set after block
+\code{SNAPSHOT_HEIGHT}, sum the values of its outputs. Scripts whose total
+is below \code{MIN_CLAIM} are left out.
+\item Apply the registrations: an entry whose script has a valid
+registration receives that registration's Olive script. The first valid
+registration wins, in the order of the anchors on Bitcoin (height, position
+in the block, output index) and then of the records in a batch.
+\item Sort the entries by Bitcoin output script, bytewise, and number them
+$i = 0,\ldots,N-1$.
+\item Compute the claims root and the totals $C_{\mathrm{ALL}}$ (all
+entries) and $C_{\mathrm{REG}}$ (registered entries).
+\end{enumerate}
+The leaf of entry $i$ is
+\[
+\mathit{leaf}_i = \THash{OLV/claim/leaf}\bigl(\mathrm{ser}_{32}(i) \cat
+\mathrm{ser}(\mathit{btc\_spk}_i) \cat \mathrm{ser}_{64}(\mathit{amount}_i)
+\cat \mathrm{ser}(\mathit{olive\_spk}_i)\bigr),
+\]
+with an empty \emph{olive\_spk} for an unregistered entry; inner nodes are
+$\THash{OLV/claim/node}(\mathit{left} \cat \mathit{right})$ in the tree shape of
+RFC~6962~\ncite{rfc6962}. A proof for $2^{26}$ entries is 26 hashes, and a
+node records which entries were claimed in the UTXO database itself
+(Section~\ref{sec:patha}).
+
+The genesis coinbase carries the zero-value output
+\begingroup\small
+\begin{verbatim}
+OP_RETURN "OLV" || 0x02 || root || ser32(N) || ser64(C_ALL) || ser64(C_REG)
+          || ser32(SNAPSHOT_HEIGHT) || snapshot_block_hash
+\end{verbatim}
+\endgroup
+\noindent and its coinbase message is the hash of the snapshot block.
+
+\subsection{Path A: registration and claim}\label{sec:patha}
+
+\paragraph{Statement.} A registration is the following text (UTF-8, line
+feeds, no trailing newline), signed with the Bitcoin key:
+\begingroup\small
+\begin{verbatim}
+Olive registration v1
+Bitcoin: <btc>
+Olive: <olive>
+\end{verbatim}
+\endgroup
+\noindent where \code{<btc>} is a Bitcoin address of any type, or
+\code{script:<hex>} for an output script without an address form, and
+\code{<olive>} is an Olive main-network address. Accepted signature formats
+are BIP-322 simple and full for any script~\ncite{bip322}, and the legacy
+message format (recoverable ECDSA with a BIP-137 header
+byte~\ncite{bip137}) for P2PKH, P2SH-P2WPKH and P2WPKH.
+
+\paragraph{Batches and anchors.} A record is
+$\mathrm{ser}(\text{statement}) \cat \mathit{format} \cat
+\mathrm{ser}(\text{signature})$ with \emph{format} 1 (BIP-322 simple), 2
+(BIP-322 full) or 3 (legacy). A registrar publishes records in a batch file
+(\code{"OLVREG01"}, a count, the records), builds an RFC~6962 tree with
+leaves $\THash{OLV/reg/leaf}(\text{record})$ and nodes
+$\THash{OLV/reg/node}(\cdot\cat\cdot)$, and anchors the root in a Bitcoin
+transaction output
+\begingroup\small
+\begin{verbatim}
+OP_RETURN "OLV" || 0x01 || batch_root || ser32(count)          (40 bytes)
+\end{verbatim}
+\endgroup
+\noindent confirmed between the opening height and the cut-off. Batch files
+must be public by a data deadline of 2,016 Bitcoin blocks after the
+cut-off. Registrars are untrusted and anyone can be one: a registrar can
+refuse or lose a registration, but each record carries a Bitcoin signature
+that everyone re-checks when building the genesis block, and a holder can
+use several registrars or anchor a batch of one.
+
+\paragraph{Claim.} A registered entry $i$ is a \emph{virtual coin} with
+outpoint $(\code{CLAIM_TXID}, i)$, value $\mathit{amount}_i$ and script
+$\mathit{olive\_spk}_i$, where $\code{CLAIM_TXID} =
+\THash{OLV/claim/txid}(\mathit{root})$. An input that spends it carries the
+annex
+\begingroup\small
+\begin{verbatim}
+0x50 || 0x01 || ser(btc_spk_i) || ser64(amount_i) || ser(olive_spk_i) || ser(merkle_path)
+\end{verbatim}
+\endgroup
+\noindent and is valid if the height is at most $H_R$, the leaf rebuilt
+from the annex and $i$ hashes up to the claims root, entry $i$ has not been
+claimed, and the input validates as an ordinary spend of the script-tree
+output $\mathit{olive\_spk}_i$, that is, with the registered SLH-DSA key.
+The signature message covers the annex. A claim of entry $i$ also creates
+a zero-value marker coin at outpoint $(\THash{OLV/claimed}(\mathit{root}), i)$
+that can never be spent, so the UTXO database records what has been
+claimed and a reorganization undoes it like any other coin.
+
+\subsection{Path B: direct claim}\label{sec:pathb}
+
+Until height $H_D$, and unless the canary has fired, any entry can be
+claimed by a Bitcoin signature over this message:
+\begingroup\small
+\begin{verbatim}
+Olive claim v1
+Chain: <hex of the Olive genesis block hash>
+Bitcoin: <btc>
+Olive: <olive>
+Fee: <fee>
+\end{verbatim}
+\endgroup
+\noindent \code{<fee>} is the fee paid out of the entry, in OLV with
+exactly eight decimals. It is signed because a direct claim carries no
+other signature: without it, anyone relaying the claim, or the miner, could
+lower the output and take the difference as a fee
+(Section~\ref{sec:review}, C-2). For a registered entry \code{<olive>} must
+be the registered address, so a direct claim cannot take a registered
+entry away from its owner. The genesis hash binds the claim to this chain.
+
+The claim transaction has one input that spends $(\code{CLAIM_TXID}, i)$
+with the annex
+\begingroup\small
+\begin{verbatim}
+0x50 || 0x02 || ser(btc_spk_i) || ser64(amount_i) || ser(olive_spk_i) || ser(merkle_path)
+     || ser(olive_dest) || format || ser(bitcoin_signature)
+\end{verbatim}
+\endgroup
+\noindent and no other witness data. It is valid if:
+\begin{enumerate}
+\item the height is at most $H_D$ and the canary has not fired;
+\item the leaf rebuilt from the annex and $i$ hashes up to the claims root,
+and entry $i$ has not been claimed;
+\item \emph{olive\_dest} is a valid Olive output script, equal to
+$\mathit{olive\_spk}_i$ if that is not empty;
+\item the transaction has exactly one input and one output, the output
+pays \emph{olive\_dest} at most $\mathit{amount}_i$, and the fee is the
+difference;
+\item the Bitcoin signature over the claim message built from the genesis
+hash, $\mathit{btc\_spk}_i$, \emph{olive\_dest} and that fee verifies for
+$\mathit{btc\_spk}_i$.
+\end{enumerate}
+Bitcoin signatures are checked with Bitcoin Core's own script interpreter
+on BIP-322's virtual transactions, in a separate context with Bitcoin's
+rules; elliptic-curve opcodes remain absent from Olive's own scripts. A
+block may contain at most 2,000 direct claims (proposed), which bounds
+their verification cost at about 0.06~s per block. The signature commits
+to destination and fee but not to the transaction's version, lock time or
+sequence, so the claim's transaction ID is malleable although its payout
+is not: claimed coins should be spent only after the claim has confirmed.
+
+\subsection{The quantum canary}\label{sec:canary}
+
+Path B must end if elliptic curves break, and no person or key should be
+able to end it otherwise. Olive ends it on public, objective evidence.
+
+\paragraph{The key.} The canary key is a secp256k1 point with no known
+discrete logarithm, derived by hashing:
+$K = \mathrm{lift\_x}(\mathrm{SHA256}(\text{``Olive quantum canary v1''}
+\cat \mathrm{ser}_{32}(j)))$ for the smallest $j \ge 0$ that gives a valid
+$x$-coordinate.
+
+\paragraph{The trigger.} A \emph{canary output} is an output
+\begingroup\small
+\begin{verbatim}
+OP_RETURN OP_PUSHDATA1 0x66 "OLV" || 0x05 || sig (64 bytes) || payout (34 bytes)
+\end{verbatim}
+\endgroup
+\noindent in an ordinary (non-coinbase) transaction, where \emph{sig} is a
+valid BIP-340 signature~\ncite{bip340} by $K$ over
+$\THash{OLV/canary}(\mathit{genesis\_hash} \cat \mathit{payout})$ and
+\emph{payout} is an Olive script-tree output script. Producing it requires
+the discrete logarithm of $K$ or a forgery of Schnorr signatures. From the
+block after the first canary output, direct claims are invalid for good.
+A block may contain at most one canary output and its signature must be
+valid, so the check is a single verification per block.
+
+\paragraph{The reward.} The coinbase of the block in which the canary
+first fires must pay $B(h) = \min(\code{CANARY_REWARD},\ P(h) - S'(h))$ to
+\emph{payout}, out of the reward pool; the proposed reward is 100\OLV. The
+signature commits to \emph{payout}, so nobody who sees the transaction can
+redirect the reward. A reorganization that removes the block reopens
+direct claims on that branch.
+
+The canary is a tripwire, not a guard. It gives an honest party that can
+break the curve a public, paid way to say so, and it converts a published
+break into a consensus fact without a trusted announcer. It cannot stop an
+attacker who breaks elliptic curves quietly and prefers to steal through
+path B: for that attacker the reward is small against the entries at
+stake. Against a quiet attacker the protections are the fixed end $H_D$,
+known from the first day, and path A. Section~\ref{sec:sec-claims} weighs
+what remains exposed.
+
+\subsection{Unclaimed and small balances}
+
+At $H_D$ every unregistered entry that is still unclaimed is released, and
+at $H_R$ every registered one; released amounts are split between the
+capped team allocation and the reward pool (Section~\ref{sec:emission}).
+Scripts holding less than \code{MIN_CLAIM} are not in the claims set; their
+total goes to the pool or to the team allocation, as the deployment
+decides. Coins held by exchanges at the snapshot belong, on Olive, to the
+exchanges' addresses; a holder who wants to claim must hold the keys.
