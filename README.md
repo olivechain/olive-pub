@@ -20,7 +20,7 @@ UNC Charlotte (yonwang@charlotte.edu), 2026.
 |---|---|
 | Paper | [Olive: A Hash-Based Successor Chain for Bitcoin Holders](paper/olive.pdf) (IACR ePrint, December 2026) |
 | Live demo | http://demo.olivechain.org:8080/ — status page, faucet and the configuration to join |
-| Downloads | [Releases](https://github.com/olivechain/olive-pub/releases): Linux x86-64, Windows x86-64 |
+| Downloads | [Releases](https://github.com/olivechain/olive-pub/releases): Linux x86-64, Windows x86-64, macOS (Apple silicon) |
 | Specification | [spec/](spec/) |
 
 ## Why

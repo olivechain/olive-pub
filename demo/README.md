@@ -15,6 +15,7 @@ the archive for your system and `SHA256SUMS`, and check it:
 
 ```
 sha256sum -c --ignore-missing SHA256SUMS          # Linux
+shasum -a 256 -c --ignore-missing SHA256SUMS      # macOS
 Get-FileHash olive-*-win64.zip                     # Windows (PowerShell), compare by eye
 ```
 
@@ -22,7 +23,16 @@ The 0.1.0 release is marked as a pre-release.
 
 Unpack it. The programs are in `bin/`: `olived` (the node), `olive-cli`
 (commands), `olive-wallet` and `olive-util`. On Linux they need glibc 2.34
-or newer (Ubuntu 22.04, Debian 12 and later).
+or newer (Ubuntu 22.04, Debian 12 and later). The macOS build is for Apple
+silicon (M1 and later) with macOS 13 or newer; it is not notarized by
+Apple, so after unpacking clear the download flag once, or macOS refuses to
+run the programs:
+
+```
+tar xzf olive-0.1.0-arm64-apple-darwin.tar.gz
+xattr -dr com.apple.quarantine olive-0.1.0-arm64-apple-darwin
+cd olive-0.1.0-arm64-apple-darwin
+```
 
 ## 2. Get the network configuration
 
@@ -47,7 +57,7 @@ demo node listens on port 38533. The network started on December 9, 2026.
 
 ## 3. Start a node
 
-Linux (from the unpacked folder):
+Linux and macOS (from the unpacked folder):
 
 ```
 CONF="$PWD/olive-demo.conf"
@@ -63,7 +73,8 @@ bin\olived.exe -conf=%CD%\olive-demo.conf
 bin\olive-cli.exe -conf=%CD%\olive-demo.conf getblockchaininfo
 ```
 
-The node keeps its data in `~/.olive/signet` (Linux) or
+The node keeps its data in `~/.olive/signet` (Linux),
+`~/Library/Application Support/Olive/signet` (macOS) or
 `%LOCALAPPDATA%\Olive\signet` (Windows). It is in sync when `blocks` equals
 `headers`.
 
