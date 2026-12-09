@@ -18,6 +18,8 @@ sha256sum -c --ignore-missing SHA256SUMS          # Linux
 Get-FileHash olive-*-win64.zip                     # Windows (PowerShell), compare by eye
 ```
 
+The 0.1.0 release is marked as a pre-release.
+
 Unpack it. The programs are in `bin/`: `olived` (the node), `olive-cli`
 (commands), `olive-wallet` and `olive-util`. On Linux they need glibc 2.34
 or newer (Ubuntu 22.04, Debian 12 and later).
@@ -26,7 +28,22 @@ or newer (Ubuntu 22.04, Debian 12 and later).
 
 Download `olive-demo.conf` from the status page (http://demo.olivechain.org:8080/olive-demo.conf)
 into the unpacked folder. It names the network's signing challenge and the
-demo node to connect to.
+demo node to connect to. If the status page is unreachable, create the file
+yourself with this content:
+
+```
+signet=1
+[signet]
+signetchallenge=5220732af128473f607d2e84eedafef314bc37b0be7e87e1b1cf3c1755542834486c
+signetseednode=demo.olivechain.org:38533
+addnode=demo.olivechain.org:38533
+fallbackfee=0.00010000
+```
+
+The challenge is the network's identity: `52 20 <32 bytes>` is a witness
+version 2 output committing to the script tree of the project's SLH-DSA
+block-signing key, and every block must carry a valid signature for it. The
+demo node listens on port 38533. The network started on December 9, 2026.
 
 ## 3. Start a node
 
