@@ -248,6 +248,29 @@ could be raised for consolidations.
   Olive tree independent of the BIP-32 tree of the same mnemonic, so
   nothing exposed on the Bitcoin side (account `xpub`s, for example)
   touches Olive keys.
+- **Recovery phrase (2.7.1).** A wallet with private keys is made from a
+  24-word recovery phrase: BIP-39 with the English word list (2,048 words,
+  SHA-256 of the list `2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda`),
+  256 bits of fresh entropy and an 8-bit checksum. The 64-byte BIP-39 seed,
+  `PBKDF2-HMAC-SHA512(phrase, "mnemonic" || passphrase, 2048 iterations)`,
+  is the `seed` of the Olive tree above and also the seed of the wallet's
+  BIP-32 tree; the two use different HMAC keys and are independent. The
+  optional passphrase must be printable ASCII (so no Unicode normalization is
+  needed); the phrase is accepted in any case and spacing and stored nowhere:
+  `createwallet` returns it once. Restoring (`createwallet` with
+  `recovery_phrase`) derives the same descriptors, keeps 20 Olive keys ahead
+  (the gap limit) and rescans the whole chain the node has; a pruned node
+  can only scan the blocks it kept, and says so. Test vectors (BIP-39
+  reference vectors, checked against python-mnemonic, and the Olive master
+  of a phrase):
+
+  | Phrase | Passphrase | Olive master (main network) |
+  |---|---|---|
+  | `abandon amount liar amount expire adjust cage candy arch gather drum bullet absurd math era live bid rhythm alien crouch range attend journey unaware` (entropy `000102…1f`) | none | key ID `04538256776f591bfd05cab552eb5ccd9b6e6cf47af1f46feb7dd4e0312585b3`; `olvprvvKuXeJ7gTqRQPz9vKVcjZGrRaw9neefBsajdZabJ3yK8JCTJr1RNPaCfX6Qtb56K4mR2d3sYUiKGhX1CmWe8Zac7ncPX4bMSxS6L9XSGq` |
+
+  Implementation: `src/wallet/mnemonic.cpp`; tests `wallet/test/mnemonic_tests.cpp`
+  and `test/functional/wallet_olive_recovery.py` (with an independent check
+  through `hashlib` and `test_framework/olive_keys.py`).
 - **Costs.** With accelerated SHA-256 (phase 2b part 7) about 17 ms per
   key and 140 ms per signature on an x86 core with SHA-NI (58 ms and
   444 ms with the portable code; earlier laptop measurements: 31 ms and
