@@ -4,7 +4,7 @@ Olive-Qt is the desktop wallet for Olive. It runs a full Olive node on your
 computer and keeps your keys there. Every payment it makes is signed with
 SLH-DSA, a hash-based signature that quantum computers are not known to break.
 
-This guide is for version 0.2.0, which joins the **Olive demo network**. Coins
+This guide is for version 0.2.1, which joins the **Olive demo network**. Coins
 on the demo network are for testing only and have no value.
 
 **A full node in 2 GB.** The wallet downloads and checks every block and every
@@ -37,7 +37,7 @@ against `SHA256SUMS` on the same page.
 
 ### Windows
 
-1. Run `olive-qt-0.2.0-win64-setup.exe`.
+1. Run `olive-qt-0.2.1-win64-setup.exe`.
 2. Windows may show "Windows protected your PC", because the installer is not
    yet signed. Click **More info**, then **Run anyway**.
 3. Follow the installer. It installs to `C:\Program Files\Olive` and adds
@@ -45,7 +45,7 @@ against `SHA256SUMS` on the same page.
 
 ### macOS
 
-1. Double-click `olive-qt-0.2.0-arm64-apple-darwin.zip`. It unpacks to
+1. Double-click `olive-qt-0.2.1-arm64-apple-darwin.zip`. It unpacks to
    `Olive-Qt.app`.
 2. Drag `Olive-Qt.app` into your **Applications** folder.
 3. Open it. The first time, macOS says it cannot check the app for malicious
@@ -57,9 +57,9 @@ against `SHA256SUMS` on the same page.
 ### Linux
 
 1. Unpack the archive:
-   `tar xzf olive-qt-0.2.0-x86_64-linux-gnu.tar.gz`
+   `tar xzf olive-qt-0.2.1-x86_64-linux-gnu.tar.gz`
 2. Start the wallet:
-   `olive-qt-0.2.0-x86_64-linux-gnu/bin/olive-qt`
+   `olive-qt-0.2.1-x86_64-linux-gnu/bin/olive-qt`
 
 ## 3. First start
 
@@ -114,7 +114,9 @@ The wallet is ready. The **Overview** page shows your balance.
 1. Open the **Receive** tab.
 2. Optionally type a label (for example who is paying you), then click
    **Create new receiving address**.
-3. Copy the address (it starts with `tolv1`) and send it to the payer. A new
+3. The wallet shows the address (it starts with `tolv1`) and a QR code. The
+   payer can scan the QR code, or you can copy the address with
+   **Copy Address** and send it to them. A new
    address for each payment is best for privacy; all of them belong to your
    wallet and are covered by your recovery phrase.
 

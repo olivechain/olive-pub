@@ -20,8 +20,8 @@ Designed and developed by **Yongge Wang**, Professor of Cybersecurity
 |---|---|
 | Paper | [Olive: A Hash-Based Successor Chain for Bitcoin Holders](paper/olive.pdf) (IACR ePrint, December 2026) |
 | Live demo | http://demo.olivechain.org:8080/ — status page, faucet and the configuration to join |
-| Desktop wallet | **Olive-Qt 0.2.0** for Windows, macOS (Apple silicon) and Linux: [download](https://github.com/olivechain/olive-pub/releases/tag/v0.2.0), [user guide](wallet/README.md) |
-| Downloads | [Releases](https://github.com/olivechain/olive-pub/releases): v0.2.0, the wallet with a full node (Windows, macOS, Linux); v0.1.0, the command-line node and tools |
+| Desktop wallet | **Olive-Qt 0.2.1** for Windows, macOS (Apple silicon) and Linux: [download](https://github.com/olivechain/olive-pub/releases/tag/v0.2.1), [user guide](wallet/README.md) |
+| Downloads | [Releases](https://github.com/olivechain/olive-pub/releases): v0.2.1, the wallet with a full node (Windows, macOS, Linux); v0.1.0, the command-line node and tools |
 | Specification | [spec/](spec/) |
 
 ## Why
@@ -78,12 +78,12 @@ the 3,856-byte parameter set of NIST's draft SP 800-230 (section 5).
 ## Try it
 
 **With the desktop wallet (easiest).** Install Olive-Qt from
-[Releases](https://github.com/olivechain/olive-pub/releases/tag/v0.2.0)
+[Releases](https://github.com/olivechain/olive-pub/releases/tag/v0.2.1)
 and follow the [wallet user guide](wallet/README.md): it creates a wallet
 with a 24-word recovery phrase, gets test coins from the faucet with one
 menu click, and sends payments signed with SLH-DSA. The wallet runs a full
 Olive node: it checks every block and signature itself, but keeps only the
-most recent 2 GB of blocks by default. Release v0.2.0 adds the wallet;
+most recent 2 GB of blocks by default. Release v0.2.1 is the current wallet;
 v0.1.0, the command-line release, remains available. Both run only the demo
 network and a local test mode.
 
